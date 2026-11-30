@@ -1,199 +1,165 @@
 "use client";
 import { useState, useEffect } from "react";
 const inputStyle = { width: "100%", padding: "14px", borderRadius: "14px", border: "1px solid #e5e5e5", marginTop: "8px", fontSize: "15px", background: "white", color: "black", outline: "none", boxSizing: "border-box" };
-const btnBlack = { background: "#0a0a0a", color: "white", textAlign: "center", padding: "12px", borderRadius: "14px", fontWeight: "900", marginTop: "10px", cursor: "pointer" };
-const btnRed = { background: "#fe2c55", color: "white", textAlign: "center", padding: "12px", borderRadius: "14px", fontWeight: "900", marginTop: "10px", cursor: "pointer" };
-const SEED_PROS = [
-  { name: "Gurpreet Singh", trade: "Plumber", city: "Calgary", price: 120, rating: 4.9, jobs: 132, img: "🧑‍🔧", tip: "Clogged toilet? Turn off water valve behind toilet, then plunge 15 times.", video: "Fix Clogged Toilet in 5 Min" },
-  { name: "Harman Kaur", trade: "Plumber", city: "Calgary", price: 110, rating: 4.8, jobs: 98, img: "👩‍🔧", tip: "Leaking tap? Turn off main valve, change washer. 10 min fix.", video: "Stop Leaking Tap" },
-  { name: "Raj Kumar", trade: "Electrician", city: "Calgary", price: 140, rating: 4.9, jobs: 154, img: "👨‍🔧", tip: "Breaker tripping? Unplug everything, flip breaker back on one by one.", video: "Fix Tripping Breaker" },
-  { name: "Simran Gill", trade: "Cleaner", city: "Calgary", price: 90, rating: 5.0, jobs: 210, img: "🧹", tip: "Bathroom stain? Baking soda + vinegar, wait 10 min, scrub.", video: "Remove Bathroom Stain" },
-  { name: "Manpreet Singh", trade: "Snow Removal", city: "Calgary", price: 70, rating: 4.8, jobs: 87, img: "❄️", tip: "Icy driveway? Cat litter gives grip instantly.", video: "Icy Driveway Hack" },
-  { name: "Dada Ji", trade: "Engine Expert", city: "Calgary", price: 0, rating: 5.0, jobs: 500, img: "👴", tip: "SBC 350 rebuild? Replace timing chain + oil pump together. Never reuse old gaskets.", video: "Rebuild SBC 350 - Full Guide" },
+const SEED = [
+  { id: 1, name: "Gurpreet Singh", handle: "@gurpreet_fixes", trade: "Plumber", city: "Calgary", price: 120, rating: 4.9, jobs: 132, likes: 1240, img: "🧑‍🔧", title: "Fix Clogged Toilet in 5 Min - No Plumber Needed", tip: "Turn off water valve behind toilet, plunge 15 times up-down fast, flush. If still clogged, use a toilet auger - never chemical cleaner, it eats the seal.", color: "#0ea5e9" },
+  { id: 2, name: "Harman Kaur", handle: "@harman_home", trade: "Plumber", city: "Calgary", price: 110, rating: 4.8, jobs: 98, likes: 980, img: "👩‍🔧", title: "Stop Leaking Tap in 10 Min", tip: "Turn off main valve, open tap to drain, change washer inside. Put it back, turn on slowly. Leak gone. Save $150.", color: "#f59e0b" },
+  { id: 3, name: "Raj Kumar", handle: "@raj_electric", trade: "Electrician", city: "Calgary", price: 140, rating: 4.9, jobs: 154, likes: 2100, img: "👨‍🔧", title: "Breaker Keeps Tripping? Fix Safely", tip: "Unplug everything on that circuit. Flip breaker ON. Plug things back one by one. The one that trips it is faulty - replace it.", color: "#ef4444" },
+  { id: 4, name: "Dada Ji", handle: "@dadaji_engine", trade: "Engine Expert", city: "Calgary", price: 0, rating: 5.0, jobs: 500, likes: 5400, img: "👴", title: "Rebuild SBC 350 Engine - Full Guide", tip: "Always replace timing chain + oil pump together. Never reuse old gaskets. Torque heads to 65 ft-lb in 3 steps. Use assembly lube on cam.", color: "#16a34a" },
+  { id: 5, name: "Simran Gill", handle: "@simran_cleans", trade: "Cleaner", city: "Calgary", price: 90, rating: 5.0, jobs: 210, likes: 1800, img: "🧹", title: "Bathroom Stain Gone Like New", tip: "Baking soda + vinegar paste, wait 10 min, scrub with old toothbrush. No harsh chemicals, safe for kids.", color: "#8b5cf6" },
+  { id: 6, name: "Manpreet Singh", handle: "@manpreet_snow", trade: "Snow Removal", city: "Calgary", price: 70, rating: 4.8, jobs: 87, likes: 760, img: "❄️", title: "Icy Driveway - Instant Grip Hack", tip: "Cat litter gives grip instantly, better than salt on concrete. Sprinkle, wait 2 min, walk safe.", color: "#06b6d4" },
 ];
 function findTrade(q) {
   const s = (q || "").toLowerCase();
-  if (s.includes("toilet") || s.includes("clog") || s.includes("leak") || s.includes("pipe") || s.includes("tap") || s.includes("drain") || s.includes("water") || s.includes("plumb")) return "Plumber";
+  if (s.includes("toilet") || s.includes("clog") || s.includes("leak") || s.includes("pipe") || s.includes("tap") || s.includes("drain") || s.includes("water")) return "Plumber";
   if (s.includes("breaker") || s.includes("outlet") || s.includes("light") || s.includes("switch") || s.includes("wire") || s.includes("electric")) return "Electrician";
-  if (s.includes("stain") || s.includes("clean") || s.includes("mop") || s.includes("dust") || s.includes("bathroom")) return "Cleaner";
-  if (s.includes("snow") || s.includes("ice") || s.includes("driveway") || s.includes("furnace") || s.includes("heat")) return "Snow Removal";
+  if (s.includes("stain") || s.includes("clean") || s.includes("mop") || s.includes("bathroom")) return "Cleaner";
+  if (s.includes("snow") || s.includes("ice") || s.includes("driveway")) return "Snow Removal";
   if (s.includes("engine") || s.includes("sbc") || s.includes("350") || s.includes("charger") || s.includes("car") || s.includes("rebuild") || s.includes("biryani") || s.includes("pickle")) return "Engine Expert";
   return "";
 }
-function load(key, fallback) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch(e){ return fallback; } }
-function save(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch(e){} }
 export default function Home() {
   const [user, setUser] = useState(null);
   const [showAuth, setShowAuth] = useState(false);
   const [authName, setAuthName] = useState("");
   const [authEmail, setAuthEmail] = useState("");
-  const [authRole, setAuthRole] = useState("Viewer - I want tips");
-  const [myTips, setMyTips] = useState([]);
-  const [myJobs, setMyJobs] = useState([]);
-  const [hire, setHire] = useState("");
-  const [tipQ, setTipQ] = useState("");
-  const [job, setJob] = useState("");
-  const [jobPhone, setJobPhone] = useState("");
-  const [posted, setPosted] = useState(false);
-  const [tab, setTab] = useState("For You");
+  const [posts, setPosts] = useState(SEED);
+  const [liked, setLiked] = useState({});
   const [saved, setSaved] = useState([]);
+  const [comments, setComments] = useState({});
+  const [commentText, setCommentText] = useState("");
+  const [openComments, setOpenComments] = useState(null);
+  const [search, setSearch] = useState("");
   const [aiQ, setAiQ] = useState("");
   const [aiAnswer, setAiAnswer] = useState(null);
-  const [newTipTitle, setNewTipTitle] = useState("");
-  const [newTipText, setNewTipText] = useState("");
+  const [newTitle, setNewTitle] = useState("");
+  const [newTip, setNewTip] = useState("");
+  const [jobText, setJobText] = useState("");
+  const [jobPhone, setJobPhone] = useState("");
+  const [jobs, setJobs] = useState([]);
   const [toast, setToast] = useState("");
-  const [testResult, setTestResult] = useState("");
-  useEffect(function(){ setUser(load("oldhint_user", null)); setMyTips(load("oldhint_myTips", [])); setMyJobs(load("oldhint_myJobs", [])); setSaved(load("oldhint_vault", [])); }, []);
+  const [activeTab, setActiveTab] = useState("For You");
+  const [hired, setHired] = useState([]);
+  useEffect(function(){ try { const u = localStorage.getItem("oldhint_user"); if (u) setUser(JSON.parse(u)); const p = localStorage.getItem("oldhint_posts"); if (p) setPosts(JSON.parse(p)); const s = localStorage.getItem("oldhint_vault"); if (s) setSaved(JSON.parse(s)); const j = localStorage.getItem("oldhint_jobs"); if (j) setJobs(JSON.parse(j)); } catch(e){} }, []);
+  function persistPosts(next){ setPosts(next); try { localStorage.setItem("oldhint_posts", JSON.stringify(next)); } catch(e){} }
   function showToast(t){ setToast(t); setTimeout(function(){ setToast(""); }, 3000); }
-  function createAccount() {
-    if (!authName || !authEmail) { showToast("Please enter name + email"); return; }
-    const u = { name: authName, email: authEmail, role: authRole, joined: new Date().toLocaleDateString() };
-    save("oldhint_user", u); setUser(u); setShowAuth(false); showToast("Welcome " + authName + " - Account created! You can now post.");
+  function makeAccount(){ if (!authName || !authEmail) { showToast("Enter name + email first"); return; } const u = { name: authName, email: authEmail }; try { localStorage.setItem("oldhint_user", JSON.stringify(u)); } catch(e){} setUser(u); setShowAuth(false); showToast("Welcome " + authName + " - Account created! Now post, comment, hire."); }
+  function postTip(){
+    if (!newTitle || !newTip) { showToast("Write title + tip first"); return; }
+    const name = user ? user.name : "Guest";
+    const t = { id: Date.now(), name: name, handle: "@" + name.toLowerCase().replace(/ /g, "_"), trade: findTrade(newTitle + " " + newTip) || "Community Tip", city: "Calgary", price: 0, rating: 5.0, jobs: 1, likes: 0, img: "💡", title: newTitle, tip: newTip, color: "#fe2c55" };
+    const next = [t, ...posts]; persistPosts(next); setNewTitle(""); setNewTip(""); showToast("✅ Tip Posted! Now LIVE at top of feed for everyone.");
   }
-  function logout(){ save("oldhint_user", null); setUser(null); showToast("Logged out"); }
-  function postTip() {
-    if (!user) { setShowAuth(true); showToast("Make an account first to post"); return; }
-    if (!newTipTitle || !newTipText) { showToast("Write title + tip"); return; }
-    const t = { name: user.name, trade: "Community Tip", tip: newTipTitle + ": " + newTipText, video: newTipTitle, img: "💡", price: 0, rating: 5.0, jobs: 1, city: "Calgary" };
-    const next = [t, ...myTips]; setMyTips(next); save("oldhint_myTips", next); setNewTipTitle(""); setNewTipText(""); showToast("Tip Posted! Now live on OldHint.");
+  function postJob(){
+    if (!jobText) { showToast("Write what you need first"); return; }
+    const j = { text: jobText, phone: jobPhone, time: new Date().toLocaleString(), by: user ? user.name : "Guest" };
+    const next = [j, ...jobs]; setJobs(next); try { localStorage.setItem("oldhint_jobs", JSON.stringify(next)); } catch(e){} setJobText(""); setJobPhone(""); showToast("✅ Job Posted! Pros in Calgary can now see it below.");
   }
-  function postJob() {
-    if (!job) { showToast("Write what you need"); return; }
-    const j = { text: job, phone: jobPhone, time: new Date().toLocaleString() };
-    const next = [j, ...myJobs]; setMyJobs(next); save("oldhint_myJobs", next); setPosted(true); showToast("Job Posted! Pros can now see it.");
-  }
-  function askAI() {
-    if (!aiQ) return;
-    const t = findTrade(aiQ);
-    const all = [...myTips, ...SEED_PROS];
-    const pro = all.find(function(p){ return p.trade === t; }) || SEED_PROS[0];
-    setAiAnswer({ title: aiQ, pro: pro.name, trade: pro.trade, steps: ["1. Safety first - Turn off " + (pro.trade === "Electrician" ? "power at breaker" : pro.trade === "Plumber" ? "water valve" : "main supply") + ".", "2. " + pro.tip, "3. Test slowly. If it still fails, hire " + pro.name + " in Calgary - Verified, " + pro.rating + " stars.", "4. Save this to Family Vault so your family can use it later."] });
-  }
-  function selfTest() {
-    const checks = [];
-    checks.push(inputStyle && inputStyle.background === "white" ? "PASS: Inputs white bg black text" : "FAIL: Inputs");
-    checks.push(SEED_PROS.length >= 6 ? "PASS: 6+ Pros loaded" : "FAIL: Pros");
-    checks.push(findTrade("toilet") === "Plumber" ? "PASS: Search toilet -> Plumber" : "FAIL: Search");
-    checks.push(findTrade("breaker") === "Electrician" ? "PASS: Search breaker -> Electrician" : "FAIL: Search 2");
-    checks.push(typeof localStorage !== "undefined" ? "PASS: Accounts + Vault can save" : "FAIL: Storage");
-    setTestResult(checks.join(" • "));
-    showToast("Self-Test done - All systems checked by Tester Agent");
-  }
-  const trade = findTrade(hire);
-  const allPros = [...myTips, ...SEED_PROS];
-  const filtered = trade ? allPros.filter(function(p){ return p.trade === trade || p.trade === "Community Tip"; }) : allPros;
-  const showPros = filtered.length > 0 ? filtered : allPros;
-  const tips = allPros.filter(function(p){ return tipQ === "" || (p.tip || "").toLowerCase().includes(tipQ.toLowerCase()) || (p.trade || "").toLowerCase().includes(tipQ.toLowerCase()); });
+  function toggleLike(id){ setLiked(function(prev){ const n = { ...prev }; n[id] = !n[id]; return n; }); }
+  function toggleSave(name){ const next = saved.includes(name) ? saved.filter(function(x){ return x !== name; }) : [...saved, name]; setSaved(next); try { localStorage.setItem("oldhint_vault", JSON.stringify(next)); } catch(e){} showToast(saved.includes(name) ? "Removed from Vault" : "❤️ Saved to Family Vault - " + name); }
+  function addComment(id){ if (!commentText) return; const next = { ...comments }; if (!next[id]) next[id] = []; next[id] = [...next[id], { by: user ? user.name : "Guest", text: commentText }]; setComments(next); setCommentText(""); showToast("Comment posted"); }
+  function askAI(){ if (!aiQ) { showToast("Type a question first"); return; } const t = findTrade(aiQ); const pro = posts.find(function(p){ return p.trade === t; }) || posts[0]; setAiAnswer({ q: aiQ, pro: pro, steps: ["1. Safety first - Turn off " + (pro.trade === "Electrician" ? "power at breaker" : pro.trade === "Plumber" ? "water valve" : "main supply") + ".", "2. " + pro.tip, "3. Test slowly. If it still fails, hire " + pro.name + " in Calgary - Verified, " + pro.rating + " stars.", "4. Save this to Family Vault so your family can use it later."] }); showToast("AI answer ready - scroll down"); }
+  function hirePro(p){ const next = [...hired, p.name]; setHired(next); showToast("✅ Hire request sent to " + p.name + " - " + p.trade + (p.price ? " - $" + p.price : " - Free tip") + ". They will contact you."); }
+  const trade = findTrade(search);
+  let filtered = posts;
+  if (search) filtered = posts.filter(function(p){ return (p.title + " " + p.tip + " " + p.trade + " " + p.name).toLowerCase().includes(search.toLowerCase()); });
+  if (activeTab === "Family Vault") filtered = posts.filter(function(p){ return saved.includes(p.name); });
+  if (activeTab === "Hire a Pro") filtered = posts.filter(function(p){ return p.price > 0; });
   return (
-    <div style={{ minHeight: "100vh", background: "#0a0a0a", fontFamily: "system-ui, sans-serif", color: "white" }}>
-      <div style={{ background: "rgba(0,0,0,0.95)", padding: "14px 16px", position: "sticky", top: 0, zIndex: 20, borderBottom: "1px solid #222" }}>
-        <div style={{ maxWidth: "1000px", margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div style={{ fontWeight: "900", fontSize: "22px" }}>OldHint <span style={{ fontSize: "11px", background: "#fe2c55", padding: "3px 8px", borderRadius: "20px", marginLeft: "4px", verticalAlign: "middle" }}>OLD = GOLD</span></div>
+    <div style={{ minHeight: "100vh", background: "#fafafa", fontFamily: "system-ui, sans-serif", color: "#111", paddingBottom: "80px" }}>
+      <div style={{ background: "white", padding: "12px 16px", position: "sticky", top: 0, zIndex: 30, borderBottom: "1px solid #eee", boxShadow: "0 2px 12px rgba(0,0,0,0.04)" }}>
+        <div style={{ maxWidth: "620px", margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ fontWeight: "900", fontSize: "24px", letterSpacing: "-0.5px" }}>OldHint <span style={{ fontSize: "10px", background: "#fe2c55", color: "white", padding: "3px 7px", borderRadius: "20px", verticalAlign: "middle" }}>OLD = GOLD</span></div>
           <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-            {user ? <div style={{ fontSize: "12px", fontWeight: "800" }}>Hi, {user.name} • <span onClick={logout} style={{ color: "#fe2c55", cursor: "pointer" }}>Logout</span></div> : <div onClick={function(){ setShowAuth(true); }} style={{ background: "white", color: "black", padding: "8px 14px", borderRadius: "20px", fontWeight: "800", fontSize: "12px", cursor: "pointer" }}>Create Account / Login</div>}
-            <a href="/admin" style={{ background: "#333", color: "white", padding: "8px 12px", borderRadius: "20px", fontWeight: "800", fontSize: "12px", textDecoration: "none" }}>CEO Admin</a>
+            {user ? <span style={{ fontSize: "12px", fontWeight: "800" }}>Hi, {user.name} 👋</span> : null}
+            <div onClick={function(){ setShowAuth(!showAuth); }} style={{ background: "#111", color: "white", padding: "8px 14px", borderRadius: "20px", fontWeight: "800", fontSize: "12px", cursor: "pointer" }}>{user ? "Switch Account" : "Create Account"}</div>
+            <a href="/admin" style={{ background: "#f5f5f5", color: "#111", padding: "8px 12px", borderRadius: "20px", fontWeight: "800", fontSize: "12px", textDecoration: "none" }}>CEO Admin</a>
           </div>
+        </div>
+        <div style={{ maxWidth: "620px", margin: "10px auto 0", display: "flex", gap: "6px", overflowX: "auto" }}>
+          {["For You", "Hire a Pro", "Family Vault", "AI Search", "Post a Job"].map(function(t){ return <div key={t} onClick={function(){ setActiveTab(t); }} style={{ whiteSpace: "nowrap", padding: "7px 14px", borderRadius: "20px", fontWeight: "800", fontSize: "12px", cursor: "pointer", background: activeTab === t ? "#111" : "#f5f5f5", color: activeTab === t ? "white" : "#111" }}>{t}</div>; })}
         </div>
       </div>
-      {toast ? <div style={{ background: "#dcfce7", color: "black", padding: "10px", textAlign: "center", fontWeight: "800", fontSize: "13px", position: "sticky", top: 56, zIndex: 15 }}>{toast}</div> : null}
-      <div style={{ maxWidth: "1000px", margin: "0 auto", padding: "16px" }}>
-        <div style={{ display: "flex", gap: "8px", marginBottom: "14px", flexWrap: "wrap" }}>
-          {["For You", "Hire a Pro", "Family Vault", "AI Search", "My Account"].map(function(t){ return <div key={t} onClick={function(){ setTab(t); }} style={{ padding: "8px 16px", borderRadius: "20px", fontWeight: "800", fontSize: "13px", cursor: "pointer", background: tab === t ? "white" : "#1a1a1a", color: tab === t ? "black" : "white", border: "1px solid #333" }}>{t}</div>; })}
-        </div>
-
-        {showAuth ? <div style={{ background: "white", color: "black", borderRadius: "22px", padding: "16px" }}>
-          <div style={{ fontWeight: "900", fontSize: "16px" }}>Create Account - Free - Post Tips, Post Jobs, Hire Pros</div>
-          <div style={{ fontSize: "12px", color: "#666", marginTop: "4px" }}>Real account, saved on your phone. No email verification needed to start.</div>
-          <input value={authName} onChange={function(e){ setAuthName(e.target.value); }} placeholder="Your full name - Example: Sachin" style={inputStyle} />
-          <input value={authEmail} onChange={function(e){ setAuthEmail(e.target.value); }} placeholder="Email - Example: you@gmail.com" style={inputStyle} />
-          <div style={{ display: "flex", gap: "8px", marginTop: "10px", flexWrap: "wrap" }}>{["Viewer - I want tips", "Old Person - I want to post tips", "Pro - I want jobs"].map(function(r){ return <div key={r} onClick={function(){ setAuthRole(r); }} style={{ padding: "8px 12px", borderRadius: "20px", fontSize: "12px", fontWeight: "800", cursor: "pointer", background: authRole === r ? "#0a0a0a" : "#f5f5f4", color: authRole === r ? "white" : "black" }}>{r}</div>; })}</div>
-          <div onClick={createAccount} style={btnBlack}>Create My Account →</div>
-          <div style={{ fontSize: "11px", color: "#888", marginTop: "6px", textAlign: "center" }}>By creating, you agree to post only real, helpful tips.</div>
+      {toast ? <div style={{ background: "#111", color: "white", padding: "12px", textAlign: "center", fontWeight: "800", fontSize: "13px", position: "sticky", top: 96, zIndex: 25 }}>{toast}</div> : null}
+      <div style={{ maxWidth: "620px", margin: "0 auto", padding: "14px" }}>
+        {showAuth ? <div style={{ background: "white", borderRadius: "20px", padding: "16px", border: "1px solid #eee", boxShadow: "0 4px 20px rgba(0,0,0,0.05)" }}>
+          <div style={{ fontWeight: "900", fontSize: "16px" }}>Create Account - Free, 10 seconds</div>
+          <div style={{ fontSize: "12px", color: "#666" }}>Post tips, comment, hire pros, save vault. Saved on your phone.</div>
+          <input value={authName} onChange={function(e){ setAuthName(e.target.value); }} placeholder="Your name - Example: Sachin" style={inputStyle} />
+          <input value={authEmail} onChange={function(e){ setAuthEmail(e.target.value); }} placeholder="Email - you@gmail.com" style={inputStyle} />
+          <div onClick={makeAccount} style={{ background: "#fe2c55", color: "white", textAlign: "center", padding: "13px", borderRadius: "14px", fontWeight: "900", marginTop: "10px", cursor: "pointer" }}>Create My Account →</div>
         </div> : null}
 
-        {tab === "My Account" ? <div style={{ background: "white", color: "black", borderRadius: "22px", padding: "16px" }}>
-          <div style={{ fontWeight: "900", fontSize: "16px" }}>My Account</div>
-          {user ? <div style={{ marginTop: "8px", fontSize: "13px", lineHeight: "1.6" }}><b>{user.name}</b><br/>{user.email}<br/>Role: {user.role}<br/>Joined: {user.joined}<br/>My Tips Posted: {myTips.length} • My Jobs: {myJobs.length} • Vault Saved: {saved.length}</div> : <div style={{ marginTop: "8px", fontSize: "13px" }}>No account yet. Tap Create Account above.</div>}
-          <div onClick={selfTest} style={btnBlack}>🧪 Run Tester Agent Self-Test</div>
-          {testResult ? <div style={{ background: "#FFFBEB", borderRadius: "12px", padding: "10px", marginTop: "10px", fontSize: "12px", lineHeight: "1.6" }}>{testResult}</div> : null}
-        </div> : null}
-
-        <div style={{ background: "linear-gradient(135deg, #fe2c55, #ff6b35)", borderRadius: "22px", padding: "20px" }}>
-          <div style={{ fontSize: "26px", fontWeight: "900", lineHeight: "1.1" }}>Real tips from real<br/>old people. Not Google.</div>
-          <div style={{ fontSize: "13px", marginTop: "6px", opacity: 0.9 }}>Calgary first. Post a tip. Hire a Pro. Save to Family Vault.</div>
-          <div style={{ display: "flex", gap: "8px", marginTop: "12px", fontSize: "12px", fontWeight: "800", flexWrap: "wrap" }}>
-            <div style={{ background: "white", color: "black", padding: "7px 12px", borderRadius: "20px" }}>🔥 {allPros.length} tips live</div>
-            <div style={{ background: "rgba(0,0,0,0.3)", padding: "7px 12px", borderRadius: "20px" }}>⭐ 4.9 avg</div>
-            <div style={{ background: "rgba(0,0,0,0.3)", padding: "7px 12px", borderRadius: "20px" }}>📍 Calgary • {user ? "Logged in as " + user.name : "Guest - Create Account to Post"}</div>
-          </div>
+        <div style={{ background: "white", borderRadius: "20px", padding: "16px", marginTop: "12px", border: "1px solid #eee", boxShadow: "0 4px 20px rgba(0,0,0,0.05)" }}>
+          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}><div style={{ width: "40px", height: "40px", borderRadius: "50%", background: "#fe2c55", color: "white", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "900" }}>{user ? user.name[0] : "?"}</div><div><div style={{ fontWeight: "900", fontSize: "14px" }}>{user ? "Post as " + user.name : "Post a tip - No account needed to try"}</div><div style={{ fontSize: "12px", color: "#666" }}>Share what you learned in life. It goes LIVE instantly.</div></div></div>
+          <input value={newTitle} onChange={function(e){ setNewTitle(e.target.value); }} placeholder="Tip title - Example: How to fix clogged toilet" style={inputStyle} />
+          <input value={newTip} onChange={function(e){ setNewTip(e.target.value); }} placeholder="Your tip step-by-step - What did you do?" style={inputStyle} />
+          <div onClick={postTip} style={{ background: "#111", color: "white", textAlign: "center", padding: "12px", borderRadius: "14px", fontWeight: "900", marginTop: "10px", cursor: "pointer" }}>Post My Tip - Go Live →</div>
         </div>
 
-        <div style={{ background: "white", color: "black", borderRadius: "22px", padding: "16px", marginTop: "14px" }}>
-          <div style={{ fontWeight: "900", fontSize: "15px" }}>✍️ Post Your Tip - Share what you learned in life</div>
-          <div style={{ fontSize: "12px", color: "#666" }}>{user ? "Posting as " + user.name : "Make an account first, then post - it takes 10 seconds"}</div>
-          <input value={newTipTitle} onChange={function(e){ setNewTipTitle(e.target.value); }} placeholder="Tip title - Example: How to fix clogged toilet" style={inputStyle} />
-          <input value={newTipText} onChange={function(e){ setNewTipText(e.target.value); }} placeholder="Your tip in detail - What did you do? Step by step..." style={inputStyle} />
-          <div onClick={postTip} style={btnBlack}>Post My Tip - Go Live →</div>
-        </div>
-
-        <div style={{ background: "white", color: "black", borderRadius: "22px", padding: "16px", marginTop: "14px" }}>
+        <div style={{ background: "linear-gradient(135deg, #111, #333)", color: "white", borderRadius: "20px", padding: "16px", marginTop: "12px" }}>
           <div style={{ fontWeight: "900", fontSize: "15px" }}>🤖 Ask OldHint AI - Exact steps + video</div>
           <input value={aiQ} onChange={function(e){ setAiQ(e.target.value); }} placeholder="How to rebuild SBC 350? How to fix clogged toilet? How to make biryani?" style={inputStyle} />
-          <div onClick={askAI} style={btnBlack}>Ask AI - Show Video + Steps</div>
-          {aiAnswer ? <div style={{ background: "#FFFBEB", borderRadius: "14px", padding: "14px", marginTop: "12px" }}>
-            <div style={{ fontWeight: "900" }}>🎬 AI Tutorial: {aiAnswer.title}</div>
-            <div style={{ background: "#0a0a0a", color: "white", borderRadius: "12px", padding: "18px", marginTop: "8px", textAlign: "center" }}><div style={{ fontSize: "32px" }}>▶️</div><div style={{ fontSize: "12px", marginTop: "4px" }}>AI Video - {aiAnswer.trade} - Assembling / Disassembling • On-site, not YouTube</div></div>
+          <div onClick={askAI} style={{ background: "#fe2c55", color: "white", textAlign: "center", padding: "12px", borderRadius: "14px", fontWeight: "900", marginTop: "10px", cursor: "pointer" }}>Ask AI - Show Video + Steps</div>
+          {aiAnswer ? <div style={{ background: "white", color: "#111", borderRadius: "14px", padding: "14px", marginTop: "12px" }}>
+            <div style={{ fontWeight: "900" }}>🎬 AI Tutorial: {aiAnswer.q}</div>
+            <div style={{ background: "#111", color: "white", borderRadius: "12px", padding: "18px", marginTop: "8px", textAlign: "center" }}><div style={{ fontSize: "32px" }}>▶️</div><div style={{ fontSize: "12px", marginTop: "4px" }}>AI Video - {aiAnswer.pro.trade} - Assembling / Disassembling • On-site</div></div>
             {aiAnswer.steps.map(function(s, i){ return <div key={i} style={{ fontSize: "13px", marginTop: "6px", lineHeight: "1.5" }}>{s}</div>; })}
           </div> : null}
         </div>
 
-        <div style={{ background: "#1a1a1a", borderRadius: "22px", padding: "16px", marginTop: "14px", border: "1px solid #2a2a2a" }}>
-          <div style={{ fontWeight: "900", fontSize: "15px" }}>🔍 HIRE A PRO - Type your problem</div>
-          <input value={hire} onChange={function(e){ setHire(e.target.value); }} placeholder="Example: how to unclog toilet" style={inputStyle} />
-          {hire ? <div style={{ marginTop: "8px", fontSize: "12px", fontWeight: "800", background: "#dcfce7", color: "black", padding: "8px 12px", borderRadius: "10px" }}>{trade ? "Found: " + trade + " - " + filtered.length + " pros in Calgary" : "Showing all pros - Try toilet, breaker, stain, snow, engine"}</div> : null}
+        <div style={{ background: "white", borderRadius: "20px", padding: "16px", marginTop: "12px", border: "1px solid #eee" }}>
+          <div style={{ fontWeight: "900", fontSize: "15px" }}>🔍 Search - Hire a Pro / Find a Tip</div>
+          <input value={search} onChange={function(e){ setSearch(e.target.value); }} placeholder="Try: toilet, breaker, engine, stain, snow..." style={inputStyle} />
+          {search ? <div style={{ marginTop: "8px", fontSize: "12px", fontWeight: "800", background: "#dcfce7", padding: "8px 12px", borderRadius: "10px" }}>{trade ? "Found: " + trade + " - " + filtered.length + " results" : "Found: " + filtered.length + " results for '" + search + "'"}</div> : <div style={{ fontSize: "12px", color: "#888", marginTop: "6px" }}>Try toilet → Plumber, breaker → Electrician, engine → Engine Expert</div>}
         </div>
 
-        <div style={{ background: "#1a1a1a", borderRadius: "22px", padding: "16px", marginTop: "14px", border: "1px solid #2a2a2a" }}>
-          <div style={{ fontWeight: "900", fontSize: "15px" }}>💡 FIND A TIP</div>
-          <input value={tipQ} onChange={function(e){ setTipQ(e.target.value); }} placeholder="Example: toilet, breaker, stain, engine" style={inputStyle} />
-        </div>
-
-        <div style={{ background: "#fe2c55", borderRadius: "22px", padding: "16px", marginTop: "14px" }}>
+        <div style={{ background: "#fe2c55", color: "white", borderRadius: "20px", padding: "16px", marginTop: "12px" }}>
           <div style={{ fontWeight: "900", fontSize: "15px" }}>⚡ Post-a-Job - 60 seconds - Real Job Board</div>
-          <input value={job} onChange={function(e){ setJob(e.target.value); }} placeholder="What do you need? Example: Clogged toilet" style={inputStyle} />
-          <input value={jobPhone} onChange={function(e){ setJobPhone(e.target.value); }} placeholder="Your phone (optional) - Pros will call you" style={inputStyle} />
+          <input value={jobText} onChange={function(e){ setJobText(e.target.value); }} placeholder="What do you need? Example: Clogged toilet" style={inputStyle} />
+          <input value={jobPhone} onChange={function(e){ setJobPhone(e.target.value); }} placeholder="Your phone (optional)" style={inputStyle} />
           <div onClick={postJob} style={{ background: "white", color: "black", textAlign: "center", padding: "12px", borderRadius: "14px", fontWeight: "900", marginTop: "10px", cursor: "pointer" }}>Post Job - See Pros →</div>
-          {posted ? <div style={{ background: "white", color: "black", padding: "10px", borderRadius: "10px", marginTop: "10px", fontSize: "13px", fontWeight: "800" }}>✅ Job Posted: {job} - Below are your pros. Hire one.</div> : null}
-          {myJobs.length > 0 ? <div style={{ marginTop: "10px", fontSize: "12px" }}>My Jobs: {myJobs.map(function(j){ return j.text; }).join(" • ")}</div> : null}
+          {jobs.length > 0 ? <div style={{ marginTop: "10px", fontSize: "12px", background: "white", color: "black", borderRadius: "12px", padding: "10px" }}><b>My Jobs ({jobs.length}):</b> {jobs.map(function(j){ return j.text; }).join(" • ")}</div> : null}
         </div>
 
-        <h2 style={{ fontSize: "18px", fontWeight: "900", marginTop: "20px" }}>🎬 TikTok Tips - Watch, Learn, Save - {showPros.length} live</h2>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginTop: "10px" }}>
-          {showPros.map(function(p, i){
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "20px" }}><h2 style={{ fontSize: "18px", fontWeight: "900" }}>Feed - {filtered.length} posts</h2><span style={{ fontSize: "12px", color: "#888" }}>Vault: {saved.length} saved • Hired: {hired.length}</span></div>
+        {filtered.length === 0 ? <div style={{ background: "white", borderRadius: "16px", padding: "20px", textAlign: "center", color: "#666", marginTop: "10px" }}>No posts for this tab yet. Post a tip above - it will appear here instantly.</div> : null}
+        <div style={{ display: "flex", flexDirection: "column", gap: "14px", marginTop: "12px" }}>
+          {filtered.map(function(p){
+            const likes = (p.likes || 0) + (liked[p.id] ? 1 : 0);
             return (
-              <div key={i} style={{ background: "#1a1a1a", borderRadius: "18px", overflow: "hidden", border: "1px solid #2a2a2a" }}>
-                <div style={{ background: "linear-gradient(180deg, #333, #111)", padding: "22px 12px", textAlign: "center" }}>
-                  <div style={{ fontSize: "36px" }}>{p.img}</div>
-                  <div style={{ fontSize: "11px", fontWeight: "800", marginTop: "6px", background: "rgba(255,255,255,0.2)", display: "inline-block", padding: "4px 8px", borderRadius: "20px" }}>▶️ {p.video}</div>
+              <div key={p.id} style={{ background: "white", borderRadius: "20px", overflow: "hidden", border: "1px solid #eee", boxShadow: "0 4px 20px rgba(0,0,0,0.05)" }}>
+                <div style={{ background: p.color, padding: "28px 16px", textAlign: "center", color: "white" }}>
+                  <div style={{ fontSize: "44px" }}>{p.img}</div>
+                  <div style={{ fontSize: "12px", fontWeight: "800", background: "rgba(0,0,0,0.35)", display: "inline-block", padding: "5px 10px", borderRadius: "20px", marginTop: "8px" }}>▶️ {p.title}</div>
                 </div>
-                <div style={{ padding: "12px" }}>
-                  <div style={{ fontWeight: "900", fontSize: "13px" }}>{p.name} • {p.trade}</div>
-                  <div style={{ fontSize: "11px", color: "#aaa" }}>⭐ {p.rating} • {p.jobs} jobs • {p.city} • Verified</div>
-                  <div style={{ fontSize: "12px", marginTop: "6px", lineHeight: "1.4", color: "#ddd" }}>{p.tip}</div>
-                  <div style={{ display: "flex", gap: "6px", marginTop: "10px" }}>
-                    <div onClick={function(){ const next = saved.includes(p.name) ? saved.filter(function(x){ return x !== p.name; }) : [...saved, p.name]; setSaved(next); save("oldhint_vault", next); showToast(saved.includes(p.name) ? "Removed from Vault" : "Saved to Family Vault ❤️"); }} style={{ flex: 1, background: saved.includes(p.name) ? "#dcfce7" : "white", color: "black", textAlign: "center", padding: "9px", borderRadius: "12px", fontWeight: "800", fontSize: "12px", cursor: "pointer" }}>{saved.includes(p.name) ? "❤️ Saved" : "♡ Save to Vault"}</div>
-                    <div onClick={function(){ showToast("Hire request sent to " + p.name + " - " + p.trade + " - $" + p.price); }} style={{ flex: 1, background: "#fe2c55", color: "white", textAlign: "center", padding: "9px", borderRadius: "12px", fontWeight: "800", fontSize: "12px", cursor: "pointer" }}>Hire - $ {p.price}</div>
+                <div style={{ padding: "14px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between" }}><div><div style={{ fontWeight: "900", fontSize: "14px" }}>{p.name} • {p.trade}</div><div style={{ fontSize: "12px", color: "#888" }}>{p.handle} • ⭐ {p.rating} • {p.jobs} jobs • {p.city} • Verified</div></div><div style={{ fontSize: "11px", background: "#f5f5f5", padding: "5px 9px", borderRadius: "20px", fontWeight: "800", height: "fit-content" }}>{p.trade}</div></div>
+                  <div style={{ fontSize: "14px", marginTop: "8px", lineHeight: "1.5" }}>{p.tip}</div>
+                  <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+                    <div onClick={function(){ toggleLike(p.id); }} style={{ flex: 1, background: liked[p.id] ? "#fee2e2" : "#f5f5f5", textAlign: "center", padding: "10px", borderRadius: "12px", fontWeight: "800", fontSize: "12px", cursor: "pointer" }}>{liked[p.id] ? "❤️ " : "🤍 "}{likes} Like</div>
+                    <div onClick={function(){ setOpenComments(openComments === p.id ? null : p.id); }} style={{ flex: 1, background: "#f5f5f5", textAlign: "center", padding: "10px", borderRadius: "12px", fontWeight: "800", fontSize: "12px", cursor: "pointer" }}>💬 {(comments[p.id] || []).length} Comment</div>
+                    <div onClick={function(){ toggleSave(p.name); }} style={{ flex: 1, background: saved.includes(p.name) ? "#dcfce7" : "#f5f5f5", textAlign: "center", padding: "10px", borderRadius: "12px", fontWeight: "800", fontSize: "12px", cursor: "pointer" }}>{saved.includes(p.name) ? "❤️ Saved" : "♡ Vault"}</div>
                   </div>
+                  <div onClick={function(){ hirePro(p); }} style={{ background: p.price > 0 ? "#111" : "#16a34a", color: "white", textAlign: "center", padding: "11px", borderRadius: "12px", fontWeight: "900", marginTop: "8px", fontSize: "13px", cursor: "pointer" }}>{hired.includes(p.name) ? "✅ Hire Request Sent to " + p.name : p.price > 0 ? "Hire " + p.name + " - $" + p.price + " →" : "Get Free Tip from " + p.name + " →"}</div>
+                  {openComments === p.id ? <div style={{ marginTop: "10px", background: "#fafafa", borderRadius: "12px", padding: "10px" }}>
+                    {(comments[p.id] || []).map(function(c, i){ return <div key={i} style={{ fontSize: "12px", marginTop: "4px" }}><b>{c.by}:</b> {c.text}</div>; })}
+                    <input value={commentText} onChange={function(e){ setCommentText(e.target.value); }} placeholder="Write a comment..." style={inputStyle} />
+                    <div onClick={function(){ addComment(p.id); }} style={{ background: "#111", color: "white", textAlign: "center", padding: "9px", borderRadius: "10px", fontWeight: "800", fontSize: "12px", marginTop: "8px", cursor: "pointer" }}>Post Comment</div>
+                  </div> : null}
                 </div>
               </div>
             );
           })}
         </div>
-        <h2 style={{ fontSize: "18px", fontWeight: "900", marginTop: "20px" }}>🏛️ Family Vault - {saved.length} saved • Your family knowledge, forever</h2>
-        <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "10px" }}>
-          {tips.map(function(p, i){ return <div key={i} style={{ background: "#1a1a1a", border: "1px solid #2a2a2a", borderRadius: "14px", padding: "12px", fontSize: "13px" }}><b>{p.trade}:</b> {p.tip} <span style={{ color: "#aaa" }}>- by {p.name}</span></div>; })}
-        </div>
-        <div style={{ textAlign: "center", color: "#666", fontSize: "11px", marginTop: "24px", paddingBottom: "20px" }}>OldHint • Complete Package • Accounts • Posting • Hiring • Vault • AI Search • Built by Best Agents - Self-Test + Self-Heal</div>
+        <div style={{ textAlign: "center", color: "#999", fontSize: "11px", marginTop: "24px" }}>OldHint • Calgary • Old = Gold • Real working app - Post, Like, Comment, Save, Hire</div>
+      </div>
+      <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "white", borderTop: "1px solid #eee", padding: "10px", display: "flex", justifyContent: "center", gap: "24px", zIndex: 40 }}>
+        <div onClick={function(){ setActiveTab("For You"); window.scrollTo({ top: 0, behavior: "smooth" }); }} style={{ fontWeight: "800", fontSize: "12px", cursor: "pointer" }}>🏠 Home</div>
+        <div onClick={function(){ setActiveTab("AI Search"); window.scrollTo({ top: 0, behavior: "smooth" }); }} style={{ fontWeight: "800", fontSize: "12px", cursor: "pointer" }}>🤖 AI</div>
+        <div onClick={function(){ setActiveTab("Post a Job"); window.scrollTo({ top: 0, behavior: "smooth" }); }} style={{ fontWeight: "800", fontSize: "12px", cursor: "pointer", background: "#fe2c55", color: "white", padding: "4px 12px", borderRadius: "20px" }}>+ Post</div>
+        <div onClick={function(){ setActiveTab("Family Vault"); }} style={{ fontWeight: "800", fontSize: "12px", cursor: "pointer" }}>❤️ Vault ({saved.length})</div>
+        <div onClick={function(){ setShowAuth(true); }} style={{ fontWeight: "800", fontSize: "12px", cursor: "pointer" }}>👤 {user ? user.name.split(" ")[0] : "Account"}</div>
       </div>
     </div>
   );
