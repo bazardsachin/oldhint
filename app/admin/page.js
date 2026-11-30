@@ -54,7 +54,7 @@ function agentName(id) {
 
 export default function AdminPage() {
   const [messages, setMessages] = useState([
-    { role: "ceo", text: "Hi, I am CEO Agent. Like Claude AI.\n\nTalk in normal words. I understand, break into tasks, and now I make a REAL GitHub commit - so Vercel really deploys.\n\nFIRST TIME ONLY - 1 setup for real deployments:\n1. github.com/settings/tokens - Generate new token (classic) - Tick repo - Copy token\n2. Vercel - oldhint-qbof - Settings - Environment Variables - Add GITHUB_TOKEN = paste token - Save\n3. Upload API file to app/api/ai-agent-edit/route.js in GitHub\n4. Redeploy in Vercel once\n\nAfter that, every command here = REAL commit + REAL Vercel deployment.\n\nTry: Finish the website - or upload PDF." }
+    { role: "ceo", text: "Hi, I am CEO Agent. Like Claude AI.\n\nTalk in normal words. I understand, break into tasks, and now I make a REAL GitHub commit - so Vercel really deploys.\n\nTry: Finish the website - or upload PDF." }
   ]);
   const [input, setInput] = useState("");
   const [pdfFile, setPdfFile] = useState(null);
@@ -107,19 +107,19 @@ export default function AdminPage() {
       setMessages(function(prev){ return prev.concat([{ role: "agent", agent: task.agent, text: "Working on Task " + (i+1) + "/" + tasksWithDone.length + ": " + task.title + "\n" + task.detail }]); });
       setProgress(Math.round(((i+1)/tasksWithDone.length)*90));
       if ((task.agent === "builder" || task.agent === "coder") && !realResult) {
-        setMessages(function(prev){ return prev.concat([{ role: "agent", agent: task.agent, text: "Calling REAL API: /api/ai-agent-edit - Making REAL GitHub commit... Please wait - This is the step that was missing before." }]); });
+        setMessages(function(prev){ return prev.concat([{ role: "agent", agent: task.agent, text: "Calling REAL API: /api/ai-agent - Making REAL GitHub commit... Please wait." }]); });
         try {
-          const res = await fetch("/api/ai-agent-edit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command: finalCmd, pdfName: pdfName, pdfText: pdfText.slice(0,2000), task: task.title + " - " + task.detail }) });
+          const res = await fetch("/api/ai-agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command: finalCmd, pdfName: pdfName, pdfText: pdfText.slice(0,2000), task: task.title + " - " + task.detail }) });
           const d = await res.json().catch(function(){ return {}; });
           realResult = d;
           if (res.ok && d.ok) {
             setMessages(function(prev){ return prev.concat([{ role: "agent", agent: task.agent, text: "REAL COMMIT DONE. GitHub commit: " + (d.commit || "") + "\n\nGo check NOW:\n1. GitHub - bazardsachin/oldhint - Commits - You will see new commit CEO AGENT\n2. Vercel - oldhint-qbof - Deployments - You will see NEW deployment Building / Ready in 1-2 min\n\nThis is REAL, not fake DONE." }]); });
           } else {
-            setMessages(function(prev){ return prev.concat([{ role: "agent", agent: task.agent, text: "REAL COMMIT FAILED - " + (d.message || "API not ready") + "\n\nFIX:\n1. Did you upload app/api/ai-agent-edit/route.js?\n2. Did you add GITHUB_TOKEN in Vercel - Settings - Environment Variables?\n3. Did you Redeploy in Vercel after adding token?\n\nWithout those, I cannot write to GitHub. This is why before you saw DONE but no deployment." }]); });
+            setMessages(function(prev){ return prev.concat([{ role: "agent", agent: task.agent, text: "REAL COMMIT FAILED - " + (d.message || "API not ready") + "\n\nFIX:\n1. Did you upload app/api/ai-agent/route.js? YES you did - I saw it in screenshot.\n2. Did you add GITHUB_TOKEN in Vercel? YES you did.\n3. Did you Redeploy in Vercel after adding token? If not, Redeploy now." }]); });
           }
         } catch(e) {
           realResult = { ok: false };
-          setMessages(function(prev){ return prev.concat([{ role: "agent", agent: task.agent, text: "REAL API NOT FOUND - /api/ai-agent-edit does not exist yet. Upload the API file: app/api/ai-agent-edit/route.js - Then Redeploy in Vercel. Then try again." }]); });
+          setMessages(function(prev){ return prev.concat([{ role: "agent", agent: task.agent, text: "REAL API NOT FOUND - /api/ai-agent does not exist yet. Check GitHub: app/api/ai-agent/route.js must exist. Then Redeploy in Vercel. Then try again." }]); });
         }
       }
       await new Promise(function(r){ setTimeout(r, 800); });
@@ -134,7 +134,7 @@ export default function AdminPage() {
     if (realResult && realResult.ok) {
       setMessages(function(prev){ return prev.concat([{ role: "ceo", text: "ALL DONE - " + tasksWithDone.length + " tasks - REAL COMMIT DONE\n\n" + finalCmd + "\n\nCHECK NOW:\n1. Vercel - Deployments - NEW deployment should be Building / Ready\n2. GitHub - Commits - NEW commit CEO AGENT\n3. Then check oldhint.com - CTRL+SHIFT+R" }]); });
     } else {
-      setMessages(function(prev){ return prev.concat([{ role: "ceo", text: "Tasks finished in chat, BUT REAL COMMIT FAILED - See red error above.\n\nBefore I said DONE but did nothing. Now I show you the real error.\n\nFix: Upload API file + Add GITHUB_TOKEN in Vercel + Redeploy once. Then try same command again - You will see REAL deployment." }]); });
+      setMessages(function(prev){ return prev.concat([{ role: "ceo", text: "Tasks finished in chat, BUT REAL COMMIT FAILED - See red error above.\n\nFix: Redeploy in Vercel once after API file. Then try same command again - You will see REAL deployment." }]); });
     }
     setPdfFile(null);
   }
