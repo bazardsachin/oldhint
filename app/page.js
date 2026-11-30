@@ -1,11 +1,11 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 
-// PHASE 0 FINAL - TRADES MARKETPLACE + FAMILY VAULT + CHATBOX VIDEO DEMO - WHOLE FILE TO COPY-PASTE
-// OldHint - Calgary only - 5 trades only: Plumber, Electrician, Cleaner, Handyman, Snow / Furnace
-// Home (2 search bars) + Post-a-Job + Pro Profile + Vault / Tip Page + Chatbox Video Demo + Admin fix
-// Works even if Gemini fails - Local AI brain - No YouTube - Right on OldHint.com
-// Upload to: https://github.com/bazardsachin/oldhint/edit/main/app/page.js - CTRL+A - Delete old - Paste this - Commit: PHASE 0 - Trades Marketplace + Family Vault + Chatbox Video Demo
+// PHASE 0.1 FIX - TRADES MARKETPLACE + FAMILY VAULT + CHATBOX VIDEO DEMO
+// FIXED: Typing "how to unclog toilet" in HIRE A PRO box no longer shows 0 pros.
+// Now: HIRE box is SMART - It understands problem -> trade. "how to unclog toilet" -> Plumber. "breaker tripping" -> Electrician. "pipes freezing" -> Plumber. "carpet stain" -> Cleaner.
+// FIND A TIP box: Always goes to Chatbox Video Demo, never to Pros.
+// Upload to: https://github.com/bazardsachin/oldhint/edit/main/app/page.js - CTRL+A - Delete old - Paste this - Commit: PHASE 0.1 - Fix HIRE search smart trade match
 
 function getChatAI(query) {
   const q = (query || "").toLowerCase();
@@ -138,6 +138,23 @@ function getChatAI(query) {
   };
 }
 
+// SMART TRADE MATCH - FIX FOR PHASE 0.1
+// User types problem, not trade name. We map problem -> trade.
+// "how to unclog toilet" -> Plumber, "breaker tripping" -> Electrician, "carpet stain" -> Cleaner, "pipes freezing" -> Plumber, "snow" -> Snow / Furnace
+function smartTradeFromText(text) {
+  const q = (text || "").toLowerCase();
+  if (q.includes("toilet") || q.includes("clog") || q.includes("plumb") || q.includes("pipe") || q.includes("freeze") || q.includes("frozen") || q.includes("leak") || q.includes("drain") || q.includes("bathroom") || q.includes("tap") || q.includes("toilet")) return "Plumber";
+  if (q.includes("electric") || q.includes("outlet") || q.includes("breaker") || q.includes("wire") || q.includes("switch") || q.includes("light") || q.includes("spark")) return "Electrician";
+  if (q.includes("clean") || q.includes("stain") || q.includes("mould") || q.includes("mold") || q.includes("carpet") || q.includes("move-out") || q.includes("move out")) return "Cleaner";
+  if (q.includes("snow") || q.includes("furnace") || q.includes("heat") || q.includes("ice") || q.includes("winter") || q.includes("-30") || q.includes("driveway")) return "Snow / Furnace";
+  if (q.includes("handyman") || q.includes("door") || q.includes("shelf") || q.includes("hang") || q.includes("patch") || q.includes("assemble") || q.includes("fix")) return "Handyman";
+  if (q.includes("plumber")) return "Plumber";
+  if (q.includes("electrician")) return "Electrician";
+  if (q.includes("cleaner")) return "Cleaner";
+  if (q.includes("handyman")) return "Handyman";
+  return "";
+}
+
 const TRADES = [
   { name: "Plumber", icon: "🔧", color: "#2563eb", desc: "Leak, clog, frozen pipe, toilet, tap", example: "Fix clogged toilet - 2 min - Save $200", q: "how to unclog toilet without plumber" },
   { name: "Electrician", icon: "⚡", color: "#f59e0b", desc: "Outlet, breaker, light, switch, wire", example: "Breaker tripping - Find bad appliance", q: "breaker tripping how to fix outlet" },
@@ -165,7 +182,7 @@ const TIPS = [
 ];
 
 export default function Page() {
-  const [view, setView] = useState("home"); // home | post-job | pros | vault | chat | pro-detail | tip-detail
+  const [view, setView] = useState("home");
   const [selectedPro, setSelectedPro] = useState(null);
   const [selectedTip, setSelectedTip] = useState(null);
   const [jobSearch, setJobSearch] = useState("");
@@ -187,8 +204,6 @@ export default function Page() {
   const [showJobSuccess, setShowJobSuccess] = useState(false);
   const [showProSuccess, setShowProSuccess] = useState(false);
   const chatEndRef = useRef(null);
-  const [activeWelcome, setActiveWelcome] = useState(0);
-  const welcomeRef = useRef(null);
 
   useEffect(() => { try { const u = localStorage.getItem("oldhint_user"); if (u) setUser(JSON.parse(u)); const s = localStorage.getItem("oldhint_saved"); if (s) setSavedTips(JSON.parse(s)); const j = localStorage.getItem("oldhint_jobs"); if (j) setMyJobs(JSON.parse(j)); } catch (e) {} }, []);
   useEffect(() => { const id = setInterval(() => setActiveStep(s => s + 1), 2400); return () => clearInterval(id); }, []);
@@ -227,36 +242,64 @@ export default function Page() {
   }
 
   const lastAi = [...messages].reverse().find(m => m.role === "ai" && m.ai)?.ai || null;
+
+  // PHASE 0.1 - SMART FILTER - Never show 0 pros for a problem sentence
+  const smartTrade = smartTradeFromText(jobSearch);
+  const filteredPros = (() => {
+    if (!jobSearch) return PROS;
+    if (smartTrade) return PROS.filter(p => p.trade === smartTrade);
+    const q = jobSearch.toLowerCase();
+    const byName = PROS.filter(p => p.trade.toLowerCase().includes(q) || p.name.toLowerCase().includes(q) || p.city.toLowerCase().includes(q) || p.tipTitle.toLowerCase().includes(q) || p.tip.toLowerCase().includes(q));
+    if (byName.length > 0) return byName;
+    return PROS; // Fallback - Show all pros, never 0 pros
+  })();
   const filteredTips = TIPS.filter(t => tipSearch === "" || t.title.toLowerCase().includes(tipSearch.toLowerCase()) || t.trade.toLowerCase().includes(tipSearch.toLowerCase()) || t.pro.toLowerCase().includes(tipSearch.toLowerCase()));
-  const filteredPros = PROS.filter(p => jobSearch === "" || p.trade.toLowerCase().includes(jobSearch.toLowerCase()) || p.name.toLowerCase().includes(jobSearch.toLowerCase()) || p.city.toLowerCase().includes(jobSearch.toLowerCase()));
-  const filteredWelcome = TIPS.filter(t => true);
+
+  // HIRE search: typing -> show Pros, but smart. ENTER -> also show Chatbox tip + Pros
+  function onHireSearchChange(val) {
+    setJobSearch(val);
+    if (val) setView("pros");
+  }
+  function onHireSearchEnter(val) {
+    if (!val) return;
+    // If user typed a problem like "how to unclog toilet" in HIRE box, also show chatbox answer + pros
+    sendChat(val);
+    setJobSearch(val);
+  }
+  // FIND TIP search: typing -> Vault, ENTER -> Chatbox Video Demo
+  function onTipSearchChange(val) {
+    setTipSearch(val);
+    if (val) setView("vault");
+  }
 
   return (
     <div style={{ minHeight: "100vh", background: "#FFFBEB", display: "flex", flexDirection: "column", fontFamily: "system-ui, -apple-system, sans-serif" }}>
-      {/* HEADER - PHASE 0 - 2 SEARCH BARS */}
+      {/* HEADER - PHASE 0.1 - 2 SMART SEARCH BARS */}
       <div style={{ background: "white", borderBottom: "1px solid #f5e6c8", padding: "12px 14px", position: "sticky", top: 0, zIndex: 50 }}>
         <div style={{ maxWidth: "1200px", margin: "0 auto", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
-          <div onClick={() => setView("home")} style={{ fontWeight: "900", fontSize: "20px", cursor: "pointer", whiteSpace: "nowrap" }}>OldHint <span style={{ fontSize: "10px", background: "#1a1a1a", color: "white", borderRadius: "12px", padding: "3px 8px", verticalAlign: "middle" }}>CALGARY</span> <span style={{ fontSize: "10px", background: "#fde68a", color: "#1a1a1a", borderRadius: "12px", padding: "3px 8px", verticalAlign: "middle" }}>PHASE 0 - TRADES + VAULT</span></div>
+          <div onClick={() => { setView("home"); setJobSearch(""); setTipSearch(""); }} style={{ fontWeight: "900", fontSize: "20px", cursor: "pointer", whiteSpace: "nowrap" }}>OldHint <span style={{ fontSize: "10px", background: "#1a1a1a", color: "white", borderRadius: "12px", padding: "3px 8px", verticalAlign: "middle" }}>CALGARY</span> <span style={{ fontSize: "10px", background: "#fde68a", color: "#1a1a1a", borderRadius: "12px", padding: "3px 8px", verticalAlign: "middle" }}>PHASE 0.1 - FIXED SEARCH</span></div>
           <div style={{ flex: 1, minWidth: "280px", display: "flex", gap: "8px", flexWrap: "wrap" }}>
             <div style={{ flex: 1, minWidth: "220px", position: "relative" }}>
-              <input value={jobSearch} onChange={e => { setJobSearch(e.target.value); if (e.target.value) setView("pros"); }} placeholder="What job do you need? Plumber, Electrician, Cleaner, Handyman, Snow / Furnace..." style={{ width: "100%", background: "#FFFBEB", border: "2px solid #1a1a1a", borderRadius: "24px", padding: "11px 16px 11px 44px", fontSize: "12.5px", outline: "none", boxSizing: "border-box" }} />
+              <input value={jobSearch} onChange={e => onHireSearchChange(e.target.value)} onKeyDown={e => { if (e.key === "Enter") onHireSearchEnter(jobSearch); }} placeholder="HIRE: Type problem or trade - unclog toilet, breaker, carpet stain, snow..." style={{ width: "100%", background: "#FFFBEB", border: "2px solid #1a1a1a", borderRadius: "24px", padding: "11px 16px 11px 44px", fontSize: "12.5px", outline: "none", boxSizing: "border-box" }} />
               <div style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", background: "#1a1a1a", color: "white", borderRadius: "12px", padding: "4px 8px", fontSize: "8.5px", fontWeight: "900", whiteSpace: "nowrap" }}>HIRE A PRO</div>
+              {jobSearch && smartTrade ? <div style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", background: "#dcfce7", color: "#166534", borderRadius: "12px", padding: "3px 8px", fontSize: "9px", fontWeight: "900" }}>→ {smartTrade} found</div> : null}
             </div>
             <div style={{ flex: 1, minWidth: "220px", position: "relative" }}>
-              <input value={tipSearch} onChange={e => { setTipSearch(e.target.value); if (e.target.value) setView("vault"); }} onKeyDown={e => { if (e.key === "Enter") sendChat(tipSearch); }} placeholder="What tip do you need? How to unclog toilet, stop pipes freezing, rebuild SBC 350..." style={{ width: "100%", background: "white", border: "2px solid #ef4444", borderRadius: "24px", padding: "11px 16px 11px 44px", fontSize: "12.5px", outline: "none", boxSizing: "border-box" }} />
+              <input value={tipSearch} onChange={e => onTipSearchChange(e.target.value)} onKeyDown={e => { if (e.key === "Enter") sendChat(tipSearch); }} placeholder="TIP: How to unclog toilet, stop pipes freezing, rebuild SBC 350..." style={{ width: "100%", background: "white", border: "2px solid #ef4444", borderRadius: "24px", padding: "11px 16px 11px 44px", fontSize: "12.5px", outline: "none", boxSizing: "border-box" }} />
               <div style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", background: "#ef4444", color: "white", borderRadius: "12px", padding: "4px 8px", fontSize: "8.5px", fontWeight: "900", whiteSpace: "nowrap" }}>FIND A TIP</div>
             </div>
           </div>
           <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-            <div onClick={() => setView("home")} style={{ fontSize: "11px", fontWeight: "800", background: view === "home" ? "#1a1a1a" : "white", color: view === "home" ? "white" : "#1a1a1a", border: "1px solid #f5e6c8", borderRadius: "20px", padding: "8px 14px", cursor: "pointer" }}>Home</div>
+            <div onClick={() => { setView("home"); setJobSearch(""); setTipSearch(""); }} style={{ fontSize: "11px", fontWeight: "800", background: view === "home" ? "#1a1a1a" : "white", color: view === "home" ? "white" : "#1a1a1a", border: "1px solid #f5e6c8", borderRadius: "20px", padding: "8px 14px", cursor: "pointer" }}>Home</div>
             <div onClick={() => setView("post-job")} style={{ fontSize: "11px", fontWeight: "900", background: "#ef4444", color: "white", borderRadius: "20px", padding: "8px 14px", cursor: "pointer" }}>Post a Job - Free</div>
-            <div onClick={() => setView("pros")} style={{ fontSize: "11px", fontWeight: "800", background: view === "pros" ? "#1a1a1a" : "white", color: view === "pros" ? "white" : "#1a1a1a", border: "1px solid #f5e6c8", borderRadius: "20px", padding: "8px 14px", cursor: "pointer" }}>Pros ({PROS.length})</div>
-            <div onClick={() => setView("vault")} style={{ fontSize: "11px", fontWeight: "800", background: view === "vault" ? "#1a1a1a" : "white", color: view === "vault" ? "white" : "#1a1a1a", border: "1px solid #f5e6c8", borderRadius: "20px", padding: "8px 14px", cursor: "pointer" }}>Vault ({TIPS.length} tips)</div>
+            <div onClick={() => { setJobSearch(""); setView("pros"); }} style={{ fontSize: "11px", fontWeight: "800", background: view === "pros" ? "#1a1a1a" : "white", color: view === "pros" ? "white" : "#1a1a1a", border: "1px solid #f5e6c8", borderRadius: "20px", padding: "8px 14px", cursor: "pointer" }}>Pros ({PROS.length})</div>
+            <div onClick={() => { setTipSearch(""); setView("vault"); }} style={{ fontSize: "11px", fontWeight: "800", background: view === "vault" ? "#1a1a1a" : "white", color: view === "vault" ? "white" : "#1a1a1a", border: "1px solid #f5e6c8", borderRadius: "20px", padding: "8px 14px", cursor: "pointer" }}>Vault ({TIPS.length} tips)</div>
             <div onClick={() => setView("chat")} style={{ fontSize: "11px", fontWeight: "800", background: view === "chat" ? "#ef4444" : "white", color: view === "chat" ? "white" : "#1a1a1a", border: view === "chat" ? "none" : "1px solid #f5e6c8", borderRadius: "20px", padding: "8px 14px", cursor: "pointer" }}>Chatbox Video Demo</div>
             <div onClick={() => setShowProSignup(true)} style={{ fontSize: "11px", fontWeight: "800", background: "#fde68a", color: "#1a1a1a", border: "1px solid #f5e6c8", borderRadius: "20px", padding: "8px 14px", cursor: "pointer" }}>Join as Pro</div>
             {user ? <><div style={{ fontSize: "11px", fontWeight: "800", background: "white", border: "1px solid #f5e6c8", borderRadius: "20px", padding: "8px 12px", whiteSpace: "nowrap" }}>Hi {user.name} - Saved: {savedTips.length} - Jobs: {myJobs.length}</div><div onClick={() => doLogout()} style={{ fontSize: "11px", background: "#f5f5f4", borderRadius: "20px", padding: "8px 12px", cursor: "pointer" }}>Logout</div></> : <><div onClick={() => { setShowAuth(true); setAuthMode("login"); }} style={{ fontSize: "11px", fontWeight: "800", background: "white", border: "1px solid #f5e6c8", borderRadius: "20px", padding: "8px 14px", cursor: "pointer" }}>Login</div><div onClick={() => { setShowAuth(true); setAuthMode("signup"); }} style={{ fontSize: "11px", fontWeight: "900", background: "#1a1a1a", color: "white", borderRadius: "20px", padding: "8px 14px", cursor: "pointer" }}>Create account</div></>}
           </div>
         </div>
+        {jobSearch && smartTrade ? <div style={{ maxWidth: "1200px", margin: "8px auto 0 auto", background: "#dcfce7", border: "1px solid #16a34a", borderRadius: "10px", padding: "8px 12px", fontSize: "11px", color: "#166534" }}>✅ Smart Search: "{jobSearch}" → Found <b>{smartTrade}</b> — Showing {filteredPros.length} {smartTrade} pros in Calgary. Press ENTER to also see Chatbox Video Demo for this problem. <span onClick={() => { setJobSearch(""); setView("home"); }} style={{ fontWeight: "900", cursor: "pointer", marginLeft: "8px" }}>Clear ×</span></div> : null}
       </div>
 
       {/* HOME VIEW */}
@@ -264,7 +307,7 @@ export default function Page() {
         <div style={{ maxWidth: "1200px", margin: "0 auto", width: "100%", padding: "16px 14px 40px 14px", display: "flex", flexDirection: "column", gap: "18px" }}>
           <div style={{ background: "#1a1a1a", color: "white", borderRadius: "20px", padding: "22px", display: "flex", gap: "16px", flexWrap: "wrap", alignItems: "center" }}>
             <div style={{ flex: 1, minWidth: "280px" }}>
-              <div style={{ fontSize: "11px", fontWeight: "900", color: "#fde68a" }}>OLDHINT - CALGARY - PHASE 0 - TRADES MARKETPLACE + FAMILY VAULT - OLD = GOLD</div>
+              <div style={{ fontSize: "11px", fontWeight: "900", color: "#fde68a" }}>OLDHINT - CALGARY - PHASE 0.1 - TRADES MARKETPLACE + FAMILY VAULT - OLD = GOLD - SEARCH FIXED</div>
               <div style={{ fontSize: "28px", fontWeight: "900", lineHeight: "1.05", marginTop: "8px" }}>Need a Pro in Calgary?<br />Get 3 quotes. Compare.<br />Hire with trust.</div>
               <div style={{ fontSize: "13px", opacity: 0.85, marginTop: "10px", lineHeight: "1.5" }}>Post a Job in 60 seconds - Free. Get up to 3 vetted pros. Compare quotes, reviews with job photos + price paid. Every job creates a real tip in the Vault - From real people - Not generic AI - Right on OldHint.com - Not YouTube.</div>
               <div style={{ display: "flex", gap: "8px", marginTop: "14px", flexWrap: "wrap" }}>
@@ -281,7 +324,6 @@ export default function Page() {
             </div>
           </div>
 
-          {/* CALGARY TRADES */}
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><div style={{ fontWeight: "900", fontSize: "17px" }}>Calgary Trades - Phase 0 - 5 trades only</div><div style={{ fontSize: "11px", color: "#57534e" }}>Calgary only - Verified Pros - Reviews with job photos + price paid</div></div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))", gap: "10px", marginTop: "10px" }}>
@@ -298,7 +340,6 @@ export default function Page() {
             </div>
           </div>
 
-          {/* TRENDING TIPS + PROS */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "12px" }}>
             <div>
               <div style={{ fontWeight: "900", fontSize: "16px", marginBottom: "8px" }}>Trending Tips - Family Vault - Real people - Real tips</div>
@@ -395,10 +436,11 @@ export default function Page() {
         </div>
       ) : null}
 
-      {/* PROS VIEW */}
+      {/* PROS VIEW - PHASE 0.1 FIXED */}
       {view === "pros" ? (
         <div style={{ maxWidth: "1200px", margin: "0 auto", width: "100%", padding: "16px 14px 40px 14px", display: "flex", flexDirection: "column", gap: "12px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}><div style={{ fontWeight: "900", fontSize: "18px" }}>Verified Pros - Calgary - {filteredPros.length} pros</div><div style={{ fontSize: "11px", color: "#57534e" }}>Search: "{jobSearch}" - Reviews only after booked job - With job photos + price paid - Kills fake reviews</div></div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}><div style={{ fontWeight: "900", fontSize: "18px" }}>Verified Pros - Calgary - {filteredPros.length} pros {smartTrade ? ` - ${smartTrade}` : ""}</div><div style={{ fontSize: "11px", color: "#57534e" }}>{jobSearch ? `Smart Search: "${jobSearch}" → ${smartTrade ? `Found ${smartTrade} - Showing ${filteredPros.length} pros` : `Showing ${filteredPros.length} pros`} -` : ""} Reviews only after booked job - With job photos + price paid - Kills fake reviews</div></div>
+          {jobSearch && smartTrade ? <div style={{ background: "#dcfce7", border: "1px solid #16a34a", borderRadius: "12px", padding: "10px 12px", fontSize: "12px", color: "#166534" }}>✅ You searched: "{jobSearch}" → We found <b>{smartTrade}</b> — Showing {filteredPros.length} {smartTrade} pros. Want video tip first? <span onClick={() => sendChat(jobSearch)} style={{ fontWeight: "900", cursor: "pointer", textDecoration: "underline" }}>Click here - Chatbox Video Demo for "{jobSearch}" →</span> <span onClick={() => { setJobSearch(""); }} style={{ fontWeight: "900", cursor: "pointer", marginLeft: "8px" }}>Show All Pros ×</span></div> : null}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "12px" }}>
             {filteredPros.map(pro => (
               <div key={pro.id} style={{ background: "white", border: "1px solid #f5e6c8", borderRadius: "16px", overflow: "hidden" }}>
@@ -416,7 +458,6 @@ export default function Page() {
               </div>
             ))}
           </div>
-          {filteredPros.length === 0 ? <div style={{ background: "white", border: "1px solid #f5e6c8", borderRadius: "16px", padding: "20px", textAlign: "center" }}><div style={{ fontWeight: "900" }}>No pros found for "{jobSearch}"</div><div style={{ fontSize: "12px", color: "#57534e", marginTop: "6px" }}>Try: Plumber, Electrician, Cleaner, Handyman, Snow / Furnace - Or Post a Job - Get 3 Pros</div><div onClick={() => { setJobSearch(""); setView("pros"); }} style={{ marginTop: "10px", background: "#1a1a1a", color: "white", borderRadius: "12px", padding: "10px", display: "inline-block", fontWeight: "900", fontSize: "11px", cursor: "pointer" }}>Show All Pros</div></div> : null}
         </div>
       ) : null}
 
@@ -436,7 +477,7 @@ export default function Page() {
                     <div onClick={() => { setSelectedTip(tip); setView("tip-detail"); }} style={{ background: "#1a1a1a", color: "white", borderRadius: "12px", padding: "8px 12px", fontSize: "11px", fontWeight: "900", cursor: "pointer" }}>View Tip Page →</div>
                     <div onClick={() => saveTip(tip)} style={{ background: savedTips.find(t => t.id === tip.id) ? "#fde68a" : "white", border: "1px solid #f5e6c8", borderRadius: "12px", padding: "8px 12px", fontSize: "11px", fontWeight: "800", cursor: "pointer" }}>{savedTips.find(t => t.id === tip.id) ? "★ Saved to Vault" : "☆ Save to Family Vault"}</div>
                     <div onClick={() => sendChat(tip.q)} style={{ background: "#ef4444", color: "white", borderRadius: "12px", padding: "8px 12px", fontSize: "11px", fontWeight: "900", cursor: "pointer" }}>Video Demo →</div>
-                    <div onClick={() => { const pro = PROS.find(p => p.name === tip.pro) || PROS[0]; setJobForm({ ...jobForm, trade: tip.trade === "Car Restore" ? "Handyman" : tip.trade === "Cooking" ? "Handyman" : tip.trade, title: `Need ${tip.trade} - ${tip.title}`, desc: `Hi, I saw tip: ${tip.title} - Need ${tip.trade} help in Calgary` }); setView("post-job"); }} style={{ background: "#fde68a", color: "#1a1a1a", border: "1px solid #f5e6c8", borderRadius: "12px", padding: "8px 12px", fontSize: "11px", fontWeight: "900", cursor: "pointer" }}>Hire This Pro →</div>
+                    <div onClick={() => { setJobForm({ ...jobForm, trade: tip.trade === "Car Restore" ? "Handyman" : tip.trade === "Cooking" ? "Handyman" : tip.trade, title: `Need ${tip.trade} - ${tip.title}`, desc: `Hi, I saw tip: ${tip.title} - Need ${tip.trade} help in Calgary` }); setView("post-job"); }} style={{ background: "#fde68a", color: "#1a1a1a", border: "1px solid #f5e6c8", borderRadius: "12px", padding: "8px 12px", fontSize: "11px", fontWeight: "900", cursor: "pointer" }}>Hire This Pro →</div>
                   </div>
                 </div>
               </div>
@@ -522,7 +563,7 @@ export default function Page() {
       {/* FOOTER */}
       <div style={{ background: "#1a1a1a", color: "white", padding: "18px 14px", marginTop: "auto" }}>
         <div style={{ maxWidth: "1200px", margin: "0 auto", display: "flex", gap: "12px", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center" }}>
-          <div><div style={{ fontWeight: "900", fontSize: "16px" }}>OldHint - Calgary - Old = Gold - Phase 0 - Trades + Vault</div><div style={{ fontSize: "11px", opacity: 0.7, marginTop: "4px" }}>Post a Job - Get 3 Pros - Compare - Hire with trust - Every job creates a tip - Every tip creates a hire - Right on OldHint.com - Not YouTube</div></div>
+          <div><div style={{ fontWeight: "900", fontSize: "16px" }}>OldHint - Calgary - Old = Gold - Phase 0.1 - Trades + Vault - Search Fixed</div><div style={{ fontSize: "11px", opacity: 0.7, marginTop: "4px" }}>Post a Job - Get 3 Pros - Compare - Hire with trust - Every job creates a tip - Every tip creates a hire - Right on OldHint.com - Not YouTube</div></div>
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
             <div onClick={() => setView("post-job")} style={{ background: "#ef4444", color: "white", borderRadius: "20px", padding: "8px 14px", fontSize: "11px", fontWeight: "900", cursor: "pointer" }}>Post a Job - Free</div>
             <div onClick={() => setShowProSignup(true)} style={{ background: "white", color: "#1a1a1a", borderRadius: "20px", padding: "8px 14px", fontSize: "11px", fontWeight: "900", cursor: "pointer" }}>Join as Pro - $149/mo</div>
