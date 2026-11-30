@@ -76,6 +76,13 @@
     {
       "time": "2026-11-30T05:10:48.632Z",
       "lesson": "Complete package must include: Accounts (localStorage), Post Tip, Post Job, Hire, Vault, AI Search. Self-test before commit: inputStyle once, search works, storage works."
+    },
+    {
+      "time": "2026-11-30T05:17:37.854Z",
+      "lesson": "Boss IDEA: OldHint - Complete Idea:\n\nOldHint is TikTok for old people life hacks.\nReal old people / families post life hacks from years of skills - building/restoring a car, grandma making pickles, clogged toile"
     }
-  ]
+  ],
+  "idea": "OldHint - Complete Idea:\n\nOldHint is TikTok for old people life hacks.\nReal old people / families post life hacks from years of skills - building/restoring a car, grandma making pickles, clogged toilet, biryani, SBC 350 engine rebuild, restore 1968 Charger Dodge.\nEvery TikTok option + creative ideas.\n\nPeople can:\n1. Make an account - Viewer, Old Person, Pro\n2. Post a Tip / Video - Title + steps, goes live\n3. Post a Job - 60 seconds, phone optional\n4. Hire a Pro - Calgary first, Verified, reviews only after booked job with job photos + price paid\n5. Save to Family Vault - Save tips for kids, forever\n6. Search with AI - Ask anything, get exact step-by-step + big AI tutorial video on-site of engine/item itself assembling/disassembling, NOT YouTube, NOT small answer\n\nDesign: Premium TikTok style, black + red, phone-first, clean real website, no dev notes, no agent text visible to customers.\nGoal: Make me successful. Agents must be autonomous, self-learning, self-healing, test and correct any mistake by themselves, work 24x7 like a whole office team.\nAgents ask ONE permission, I say YES, they do the work.",
+  "ideaUpdated": "2026-11-30T05:17:37.854Z",
+  "lastUnderstood": "TikTok for old people, Family Vault, Trades Marketplace - Hire a Pro, Accounts - people can make accounts + post, AI Search + AI Video on-site, Calgary first"
 }
