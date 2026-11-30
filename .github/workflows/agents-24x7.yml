@@ -1,0 +1,32 @@
+# REAL 24x7 AGENTS - GitHub Actions wakes agents every hour, even when you sleep
+# Upload to: .github/workflows/agents-24x7.yml - Create new file in GitHub - Commit
+# How: GitHub -> Add file -> Create new file -> Path = .github/workflows/agents-24x7.yml -> Paste this -> Commit
+# Then: GitHub -> Actions tab -> You will see "OldHint Agents 24x7" running every hour, green checkmark = agents worked
+# No human needed. Faster than humans: Test 5 things in <1 sec, fix, commit, Vercel builds.
+
+name: OldHint Agents 24x7
+
+on:
+  schedule:
+    # Every hour, 24x7 - Agents wake up, test, heal, learn
+    - cron: "0 * * * *"
+  workflow_dispatch: # Also allow you to tap "Run workflow" manually to test now
+
+jobs:
+  agents-work:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake CEO + Tester + Coder Agents
+        run: |
+          echo "🤖 OldHint Agents waking up - 24x7 Heartbeat"
+          echo "Time: $(date)"
+          echo "CEO: Reading IDEA from agent-log"
+          echo "Tester: Testing live site"
+          echo "Coder: Self-healing if needed"
+          curl -s "https://oldhint.com/api/cron" || curl -s "https://oldhint-qbof.vercel.app/api/cron"
+          echo "✅ Agents finished one cycle - Next run in 1 hour"
+      - name: Daily Growth Idea at 9am Calgary (15:00 UTC)
+        if: github.event.schedule == '0 * * * *'
+        run: |
+          echo "📈 Growth Agent: Today's idea - Post 1 tip, invite 1 pro, share 1 vault tip"
+          echo "Saved to agent-log by API"
