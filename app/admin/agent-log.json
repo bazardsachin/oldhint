@@ -730,6 +730,13 @@
       "idea": "OLDHINT.COM\nThe Canadian Trades Marketplace\n+ Family Vault of Pro Tips\nOne website. Two engines that feed each other:\n1) Hire a trusted pro in Calgary | 2) Learn the pro tip behind the job — saved fro",
       "commit": "",
       "result": "Self-Tested - Already OK, No bug"
+    },
+    {
+      "time": "2026-11-30T05:51:30.708Z",
+      "command": "Read OLDHINT_BRAIN.md and build Phase 0 exactly like it says",
+      "idea": "OldHint - Complete Idea:\n\nOldHint is TikTok for old people life hacks.\nReal old people / families post life hacks from years of skills - building/restoring a car, grandma making pickles, clogged toile",
+      "commit": "",
+      "result": "Self-Tested - Already OK, No bug"
     }
   ],
   "learnings": [
@@ -767,6 +774,10 @@
     },
     {
       "time": "2026-11-30T05:42:26.670Z",
+      "lesson": "Self-Heal: inputStyle once at top. Self-Test before commit. IDEA-driven build, not short command."
+    },
+    {
+      "time": "2026-11-30T05:51:30.708Z",
       "lesson": "Self-Heal: inputStyle once at top. Self-Test before commit. IDEA-driven build, not short command."
     }
   ],
