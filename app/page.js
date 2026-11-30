@@ -45,7 +45,8 @@ export default function Home() {
         </div>
         <div style={{ background: "#1a1a1a", color: "white", borderRadius: "18px", padding: "16px", marginTop: "12px" }}>
           <div style={{ fontWeight: "900" }}>Post-a-Job - 60 seconds</div>
-          <input value={job} onChange={function(e){ setJob(e.target.value); }} placeholder="What do you need? Example: Clogged toilet" style={{ width: "100%", padding: "12px", borderRadius: "12px", border: "none", marginTop: "8px", fontSize: "14px" }} />
+          <div style={{ fontSize: "12px", color: "#ccc", marginTop: "4px" }}>Type what you need, then tap Post Job</div>
+          <input value={job} onChange={function(e){ setJob(e.target.value); }} placeholder="What do you need? Example: Clogged toilet" style={inputStyle} />
           <div onClick={function(){ if (job) setPosted(true); }} style={{ background: "#ef4444", textAlign: "center", padding: "12px", borderRadius: "12px", fontWeight: "900", marginTop: "10px", cursor: "pointer" }}>Post Job - See Pros</div>
           {posted ? <div style={{ background: "#dcfce7", color: "#1a1a1a", padding: "10px", borderRadius: "10px", marginTop: "10px", fontSize: "13px", fontWeight: "800" }}>Job Posted: {job} - Below are your pros. Hire one.</div> : null}
         </div>
