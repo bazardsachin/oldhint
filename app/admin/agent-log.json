@@ -51,12 +51,21 @@
       ],
       "commit": "",
       "result": "Checked - Already OK"
+    },
+    {
+      "time": "2026-11-30T05:03:42.280Z",
+      "command": "Finish the whole OldHint website - fix all bugs, make it complete",
+      "commit": "1ddb3c5"
     }
   ],
   "learnings": [
     {
       "time": "2026-11-30T04:58:18.378Z",
       "lesson": "inputStyle must be defined once at top. Self-heal checks before commit. Never paste old template over live code."
+    },
+    {
+      "time": "2026-11-30T05:03:42.280Z",
+      "lesson": "Premium = dark theme + TikTok cards + tabs + hero, not cheap white form. inputStyle once at top."
     }
   ]
 }
