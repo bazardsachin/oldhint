@@ -744,6 +744,13 @@
       "idea": "OldHint - Complete Idea:\n\nOldHint is TikTok for old people life hacks. OLD = GOLD.\n\nReal old people / families post life hacks from years of skills - building/restoring a car, grandma making pickles, ",
       "commit": "",
       "result": "Self-Tested - Already OK, No bug"
+    },
+    {
+      "time": "2026-11-30T14:22:09.894Z",
+      "command": "After search click on video feature not working fix that so videos will play correctly ",
+      "idea": "OldHint - Complete Idea:\n\nOldHint is TikTok for old people life hacks.\nReal old people / families post life hacks from years of skills - building/restoring a car, grandma making pickles, clogged toile",
+      "commit": "",
+      "result": "Self-Tested - Already OK, No bug"
     }
   ],
   "learnings": [
@@ -793,6 +800,10 @@
     },
     {
       "time": "2026-11-30T05:56:07.424Z",
+      "lesson": "Self-Heal: inputStyle once at top. Self-Test before commit. IDEA-driven build, not short command."
+    },
+    {
+      "time": "2026-11-30T14:22:09.894Z",
       "lesson": "Self-Heal: inputStyle once at top. Self-Test before commit. IDEA-driven build, not short command."
     }
   ],
