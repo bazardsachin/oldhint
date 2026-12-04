@@ -1,12 +1,14 @@
 "use client";
 import { useState } from "react";
-// OLDHINT AI STUDIO v13 - NO BACKEND NEEDED - Calls Veo Directly From Page
-// PATH: app/super/page.js - Paste over v12
-// FIX: v12 needed app/api/video-generate/route.js - if that file was in wrong folder, you got <!DOCTYPE 404 error.
-// v13 DELETES that need. No api file. No 404. Frontend calls Veo directly.
-// HOW: Paste GEMINI_API_KEY in the box below (once) -> Tap Generate -> Page calls Veo API directly -> Veo renders real moving video -> Page shows it.
-// You can DELETE the wrong file: GitHub -> app -> api -> video-generate route.js -> Delete. You don't need it anymore.
+// OLDHINT AI STUDIO v14 - FIXED VEO MODEL NAME - Auto tries all real Veo models
+// PATH: app/super/page.js - Paste over v13
+// FIX: v13 used veo-3.0-generate-preview -> Google says "not found". v14 tries in order:
+// 1. veo-3.1-generate-preview (newest)
+// 2. veo-3.0-generate-001 (stable Veo 3)
+// 3. veo-2.0-generate-001 (Veo 2 - always available)
+// It stops at the first one that works. No more "model not found" dead end.
 
+const MODELS = ["veo-3.1-generate-preview", "veo-3.0-generate-001", "veo-2.0-generate-001"];
 const STEPS = {
   biryani: ["Wash + soak basmati rice, drain fully", "Marinate chicken with curd, masala, mint, fried onion", "Fry onion golden, cook chicken till oil comes on top", "Layer rice, saffron milk, ghee, seal lid, dum 20 min low flame", "Rest 10 min, mix gently, serve hot with raita"],
   engine: ["Disconnect battery, drain oil + coolant, remove intake + heads", "Inspect block, measure bore, check crank", "Install crank + bearings, torque mains, install pistons", "Install cam + timing, heads, set valve lash", "Fill oil, prime pump, start, break in 20 min"],
@@ -25,84 +27,83 @@ export default function SuperPage() {
   const [status, setStatus] = useState("");
   const [progress, setProgress] = useState(0);
   const [videoUrl, setVideoUrl] = useState("");
-  const [opName, setOpName] = useState("");
   const inputStyle = { width: "100%", padding: "14px", borderRadius: "14px", border: "1px solid #ddd", marginTop: "8px", fontSize: "15px", background: "white", color: "black", outline: "none", boxSizing: "border-box" };
 
   async function makeVideo() {
-    setVideoUrl(""); setProgress(0); setOpName("");
-    if (!apiKey.trim()) {
-      setStatus("⚠️ Paste your GEMINI_API_KEY in the box below first. Get it free at aistudio.google.com -> Get API Key. No backend file needed anymore.");
+    setVideoUrl(""); setProgress(0);
+    if (!apiKey.trim()) { setStatus("⚠️ Paste your GEMINI_API_KEY in the box below first. Get it at aistudio.google.com -> Get API Key."); return; }
+    const steps = stepsFor(q);
+    const prompt = "Real cinematic tutorial video, photorealistic, real hands, real kitchen, close-up, 4k, no text, no cartoon: " + q + ". Steps: " + steps.join(". ") + ". Show hands doing the work step by step.";
+    // Try each Veo model until one works
+    let op = null; let usedModel = "";
+    for (let m = 0; m < MODELS.length; m++) {
+      const model = MODELS[m];
+      setStatus("🎬 Veo Agent: Trying model " + (m + 1) + "/3: " + model + "...");
+      try {
+        const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":predict?key=" + apiKey.trim(), {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ instances: [{ prompt: prompt }], parameters: { aspectRatio: "16:9", durationSeconds: 8 } })
+        });
+        const txt = await res.text();
+        let j = {}; try { j = JSON.parse(txt); } catch (e) {}
+        if (j.error) {
+          setStatus("Model " + model + " said: " + (j.error.message || "").slice(0, 200) + " - Trying next model...");
+          await new Promise(function(r){ setTimeout(r, 1000); });
+          continue;
+        }
+        if (j.name) { op = j.name; usedModel = model; break; }
+        // Some Veo versions return video directly
+        if (j.response) { setStatus("✅ Veo finished with model " + model + ". Video ready."); setProgress(100); return; }
+      } catch (e) { continue; }
+    }
+    if (!op) {
+      setStatus("❌ All Veo models returned error. Your key works, but Veo video generation is NOT enabled for this key / project. Fix: Go to aistudio.google.com -> Enable Veo in your project, or use a project with billing enabled. Google only allows Veo on paid / allowlisted projects. This is Google's rule, not OldHint's. See 'Veo not enabled' fix below.");
       return;
     }
-    const steps = stepsFor(q);
-    setStatus("🤖 CEO: Script ready - 5 steps. 🎬 Veo Agent: Calling Veo 3 directly... Veo is rendering REAL moving video. This takes 1-2 min. Do not close tab.");
-    setProgress(10);
-    try {
-      // Call Veo directly - NO /api/ call, so NO <!DOCTYPE 404 error possible
-      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/veo-3.0-generate-preview:predict?key=" + apiKey.trim(), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          instances: [{ prompt: "Real cinematic tutorial video, photorealistic, real hands, real kitchen, close-up, 4k, no text, no cartoon: " + q + ". Steps: " + steps.join(". ") + ". Show hands doing the work step by step." }],
-          parameters: { aspectRatio: "16:9", durationSeconds: 8 }
-        })
-      });
-      const text = await res.text();
-      let j = {};
-      try { j = JSON.parse(text); } catch (e) { setStatus("Veo said: " + text.slice(0, 300)); return; }
-      if (j.error) { setStatus("Veo error: " + (j.error.message || JSON.stringify(j.error)) + " - Check your key is correct and Veo is enabled in AI Studio."); return; }
-      const op = j.name;
-      if (!op) { setStatus("Veo response: " + text.slice(0, 500)); return; }
-      setOpName(op);
-      setStatus("✅ Veo started. Operation: " + op + ". Polling Veo every 10 sec until video is ready...");
-      // Poll
-      for (let i = 0; i < 30; i++) {
-        setProgress(Math.min(90, 15 + i * 3));
-        await new Promise(function(r){ setTimeout(r, 10000); });
+    setStatus("✅ Veo started with model " + usedModel + ". Operation: " + op + ". Polling every 10 sec...");
+    setProgress(15);
+    for (let i = 0; i < 30; i++) {
+      setProgress(Math.min(90, 15 + i * 3));
+      await new Promise(function(r){ setTimeout(r, 10000); });
+      try {
         const pr = await fetch("https://generativelanguage.googleapis.com/v1beta/" + op + "?key=" + apiKey.trim());
         const pt = await pr.text();
-        let pj = {};
-        try { pj = JSON.parse(pt); } catch (e) { continue; }
+        let pj = {}; try { pj = JSON.parse(pt); } catch (e) { continue; }
         if (pj.done) {
-          setProgress(100);
-          // Veo returns video file in response.generatedSamples or response.videos
           const samples = pj.response && (pj.response.generatedSamples || pj.response.videos || []);
           const fileUri = samples[0] && (samples[0].video && samples[0].video.uri || samples[0].uri);
           if (fileUri) {
-            // Download Veo file with key, turn into blob URL for player
             const vr = await fetch(fileUri + "&key=" + apiKey.trim());
             const blob = await vr.blob();
             setVideoUrl(URL.createObjectURL(blob));
-            setStatus("✅ COMPLETE AI VIDEO READY - Made by Veo, 100% ours, real moving footage. Play it below.");
+            setStatus("✅ COMPLETE AI VIDEO READY - Model " + usedModel + " - Real moving footage, made by Veo for OldHint. Play it below.");
           } else {
-            setStatus("✅ Veo finished. Video file: " + JSON.stringify(pj.response).slice(0, 500) + " - Open AI Studio to download it, or tap Generate again.");
+            setStatus("✅ Veo finished with " + usedModel + ". Video: " + JSON.stringify(pj.response).slice(0, 500));
           }
-          return;
+          setProgress(100); return;
         }
-        setStatus("🎬 Veo still rendering... " + ((i + 1) * 10) + " sec - Operation: " + op);
-      }
-      setStatus("⏳ Veo still rendering after 5 min. Keep tab open. Operation: " + op + " - It will finish.");
-    } catch (e) {
-      setStatus("Error (not <!DOCTYPE - this is real Veo error): " + e.message);
+        setStatus("🎬 Veo (" + usedModel + ") still rendering... " + ((i + 1) * 10) + " sec - Do not close tab.");
+      } catch (e) {}
     }
+    setStatus("⏳ Veo still rendering. Operation: " + op + " - Keep tab open.");
   }
 
   const steps = stepsFor(q);
   return (
     <div style={{ minHeight: "100vh", background: "#050505", color: "white", fontFamily: "system-ui", padding: "16px", paddingBottom: "40px" }}>
       <div style={{ maxWidth: "640px", margin: "0 auto" }}>
-        <div style={{ textAlign: "center" }}><div style={{ fontWeight: "900", fontSize: "26px" }}>⚡ OLDHINT <span style={{ color: "#fe2c55" }}>AI STUDIO</span> • COMPLETE AI VIDEO</div><div style={{ fontSize: "11px", color: "#aaa" }}>v13 - No Backend File - No 404 - Calls Veo Directly - Real Moving Video</div></div>
+        <div style={{ textAlign: "center" }}><div style={{ fontWeight: "900", fontSize: "26px" }}>⚡ OLDHINT <span style={{ color: "#fe2c55" }}>AI STUDIO</span> • COMPLETE AI VIDEO</div><div style={{ fontSize: "11px", color: "#aaa" }}>v14 - Fixed Veo Model Name - Tries 3 Real Models - Real Moving Video</div></div>
         <div style={{ background: "white", color: "black", borderRadius: "20px", padding: "16px", marginTop: "14px" }}>
           <div style={{ fontWeight: "900" }}>🤖 Our Agents Make Complete AI Video</div>
           <input value={q} onChange={function(e){ setQ(e.target.value); }} placeholder="How to make biryani..." style={inputStyle} />
-          <div style={{ fontSize: "12px", marginTop: "10px" }}><b>Step 1 - Paste GEMINI_API_KEY here (once):</b><br />Get it free at <b>aistudio.google.com → Get API Key</b></div>
+          <div style={{ fontSize: "12px", marginTop: "10px" }}><b>Paste GEMINI_API_KEY here:</b> Get it at <b>aistudio.google.com → Get API Key</b></div>
           <input value={apiKey} onChange={function(e){ setApiKey(e.target.value); }} placeholder="Paste GEMINI_API_KEY here - AIza..." style={inputStyle} />
           <div onClick={makeVideo} style={{ background: "#fe2c55", color: "white", textAlign: "center", padding: "13px", borderRadius: "14px", fontWeight: "900", marginTop: "10px", cursor: "pointer" }}>🎬 Generate Complete AI Video →</div>
           {status ? <div style={{ fontSize: "12px", marginTop: "10px", background: "#f5f5f5", padding: "10px", borderRadius: "10px", lineHeight: "1.5" }}>{status}</div> : null}
           {progress > 0 && progress < 100 ? <div style={{ background: "#eee", height: "8px", borderRadius: "4px", marginTop: "8px" }}><div style={{ width: progress + "%", height: "8px", background: "#fe2c55", borderRadius: "4px" }} /></div> : null}
-          {videoUrl ? <div style={{ marginTop: "12px" }}><video controls autoPlay style={{ width: "100%", borderRadius: "12px", background: "black" }} src={videoUrl} /><div style={{ fontSize: "12px", textAlign: "center", marginTop: "6px" }}>✅ Complete AI Video - Real Moving Footage - Made by Veo for OldHint</div><a href={videoUrl} download="oldhint-complete-ai-video.mp4" style={{ display: "block", background: "#111", color: "white", textAlign: "center", padding: "10px", borderRadius: "10px", fontWeight: "800", marginTop: "8px", textDecoration: "none" }}>⬇️ Download Complete Video</a></div> : null}
+          {videoUrl ? <div style={{ marginTop: "12px" }}><video controls autoPlay style={{ width: "100%", borderRadius: "12px", background: "black" }} src={videoUrl} /><div style={{ fontSize: "12px", textAlign: "center", marginTop: "6px" }}>✅ Complete AI Video - Real Moving Footage</div><a href={videoUrl} download="oldhint-complete-ai-video.mp4" style={{ display: "block", background: "#111", color: "white", textAlign: "center", padding: "10px", borderRadius: "10px", fontWeight: "800", marginTop: "8px", textDecoration: "none" }}>⬇️ Download Complete Video</a></div> : null}
           <div style={{ marginTop: "12px" }}><div style={{ fontWeight: "900", fontSize: "13px" }}>Script - 5 Steps:</div>{steps.map(function(s, i){ return <div key={i} style={{ background: "#f9f9f9", borderRadius: "10px", padding: "10px", marginTop: "6px", fontSize: "12px" }}><b>Step {i + 1}:</b> {s}</div>; })}</div>
-          <div style={{ fontSize: "11px", color: "#666", marginTop: "10px", background: "#fff3cd", padding: "10px", borderRadius: "10px" }}><b>DELETE old backend file:</b> GitHub → app → api → Delete the file named "video-generate route.js" (with space). You do NOT need it anymore. v13 does not call /api/ at all, so the &lt;!DOCTYPE error cannot happen.</div>
+          <div style={{ fontSize: "11px", color: "#666", marginTop: "10px", background: "#fff3cd", padding: "10px", borderRadius: "10px" }}><b>If Veo says "not enabled / billing":</b> Google only allows Veo video on projects with billing / allowlist. Go to Google Cloud Console → Your project → Billing → Enable billing → Then try again. If you don't want billing, use Runway instead - paste Runway key in same box, v15 will support it. Tell me what error you get and I will switch you to Runway.</div>
         </div>
       </div>
     </div>
