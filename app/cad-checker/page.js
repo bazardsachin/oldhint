@@ -3,156 +3,166 @@
 import React, { useState } from "react";
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_CAD_API_URL || "https://your-cad-api.onrender.com";
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
 export default function CadCheckerPage() {
   const [file, setFile] = useState(null);
+  const [rulesetName, setRulesetName] = useState("residential_base.json");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
 
   async function handleAudit(e) {
     e.preventDefault();
-    setError("");
-    setResult(null);
-
     if (!file) {
-      setError("Choose a .dxf file first.");
+      setError("Please select a .dxf file first.");
       return;
     }
 
+    setLoading(true);
+    setError(null);
+    setResult(null);
+
     try {
-      setLoading(true);
       const formData = new FormData();
       formData.append("file", file);
+      if (rulesetName.trim()) {
+        formData.append("ruleset_name", rulesetName.trim());
+      }
 
       const res = await fetch(`${API_BASE}/api/v1/audit-dxf`, {
         method: "POST",
         body: formData,
       });
 
-      if (!res.ok) {
-        throw new Error(`API returned status ${res.status}`);
-      }
-
       const data = await res.json();
+      if (!res.ok) {
+        throw new Error(
+          typeof data?.detail === "string"
+            ? data.detail
+            : `Audit failed with status ${res.status}`
+        );
+      }
       setResult(data);
     } catch (err) {
-      setError(err.message || "Audit failed.");
+      setError(err instanceof Error ? err.message : "Failed to audit DXF file");
     } finally {
       setLoading(false);
     }
   }
 
+  const report = result?.audit_report || null;
+  const violations = Array.isArray(report?.violations) ? report.violations : [];
+
   return (
-    <main className="mx-auto max-w-4xl px-4 py-10">
-      <div className="mb-8">
-        <span className="inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">
-          OldHint B2B • CAD & BIM Compliance
-        </span>
-        <h1 className="mt-3 text-3xl font-bold tracking-tight">
-          AutoCAD & Revit Compliance Checker
-        </h1>
-        <p className="mt-2 text-gray-600">
-          Deterministic geometry, layer, and setback checks paired with AI
-          code auditing and redlined DXF output.
+    <main className="mx-auto max-w-4xl p-6 space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">oldhint.com CAD Compliance Checker</h1>
+        <p className="text-sm text-gray-600">
+          Upload a DXF drawing to run compliance checks and inspect violations
+          and redlined output.
         </p>
       </div>
 
       <form
         onSubmit={handleAudit}
-        className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm"
+        className="rounded-lg border p-4 space-y-4 bg-white shadow-sm"
       >
-        <label className="block text-sm font-medium text-gray-800">
-          Upload Drawing (.dxf)
-        </label>
-        <input
-          type="file"
-          accept=".dxf"
-          onChange={(e) => setFile(e.target.files?.[0] || null)}
-          className="mt-2 block w-full text-sm text-gray-700 file:mr-4 file:rounded-lg file:border-0 file:bg-black file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-gray-800"
-        />
-        <p className="mt-2 text-xs text-gray-500">
-          Tip: Export .dwg or Revit plans to .dxf (or JSON/IFC) before running
-          the DXF parser.
-        </p>
+        <div className="flex flex-col sm:flex-row gap-4">
+          <label className="text-sm font-medium flex flex-col gap-1 flex-1">
+            DXF File (.dxf)
+            <input
+              type="file"
+              accept=".dxf"
+              onChange={(e) => setFile(e.target.files?.[0] || null)}
+              className="rounded border px-3 py-2 text-sm bg-white"
+            />
+          </label>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="mt-5 rounded-lg bg-black px-5 py-2.5 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-50"
-        >
-          {loading ? "Auditing Drawing..." : "Run Compliance Audit"}
-        </button>
+          <label className="text-sm font-medium flex flex-col gap-1 sm:w-60">
+            Ruleset Name
+            <input
+              type="text"
+              value={rulesetName}
+              onChange={(e) => setRulesetName(e.target.value)}
+              className="rounded border px-3 py-2 text-sm"
+            />
+          </label>
+        </div>
 
-        {error && (
-          <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-            {error}
-          </p>
-        )}
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-xs text-gray-500">
+            Endpoint: {API_BASE}/api/v1/audit-dxf
+          </span>
+          <button
+            type="submit"
+            disabled={loading}
+            className="rounded bg-black px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          >
+            {loading ? "Auditing DXF..." : "Run CAD Audit"}
+          </button>
+        </div>
+
+        {error && <p className="text-sm text-red-600">{error}</p>}
       </form>
 
       {result && (
-        <section className="mt-8 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-bold">Audit Report</h2>
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                result.audit_report?.passed
-                  ? "bg-green-100 text-green-800"
-                  : "bg-red-100 text-red-800"
-              }`}
-            >
-              {result.audit_report?.passed ? "PASSED" : "ISSUES FOUND"}
+        <section className="rounded-lg border p-4 bg-white space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">Audit Result</h2>
+            <span className="text-xs font-mono px-2 py-1 rounded bg-gray-100">
+              Job: {String(result.job_id || "n/a")} • Passed:{" "}
+              {String(report?.passed ?? "unknown")}
             </span>
           </div>
 
-          <p className="mt-3 text-sm text-gray-700">
-            {result.audit_report?.summary || "Audit completed."}
-          </p>
+          {report?.summary && (
+            <p className="text-sm text-gray-700">{report.summary}</p>
+          )}
 
-          <div className="mt-5 space-y-3">
-            {(result.audit_report?.violations || []).map((v, i) => (
-              <div
-                key={i}
-                className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm"
-              >
-                <div className="font-semibold">
-                  [{v.severity}] {v.rule_id} — Handle: {v.entity_handle}
-                </div>
-                <p className="mt-1 text-gray-700">{v.description}</p>
-                <p className="mt-1 text-xs text-gray-600">
-                  Fix: {v.recommended_fix}
-                </p>
+          {result.redlined_dxf_path && (
+            <p className="text-xs font-mono bg-gray-50 p-2 rounded break-all">
+              Redlined DXF: {result.redlined_dxf_path}
+            </p>
+          )}
+
+          <div className="space-y-2">
+            <h3 className="text-sm font-semibold">
+              Violations ({violations.length})
+            </h3>
+            {violations.length === 0 ? (
+              <p className="text-sm text-gray-500">No violations reported.</p>
+            ) : (
+              <div className="space-y-2">
+                {violations.map((v, idx) => (
+                  <div
+                    key={v.rule_id ? `${v.rule_id}-${idx}` : idx}
+                    className="rounded border p-3 text-xs space-y-1 bg-gray-50"
+                  >
+                    <div className="font-semibold">
+                      {v.rule_id || "RULE"} • Severity: {v.severity || "info"}
+                    </div>
+                    {v.description && <p>{v.description}</p>}
+                    {v.recommended_fix && (
+                      <p className="text-gray-700">
+                        Fix: {v.recommended_fix}
+                      </p>
+                    )}
+                    {(v.entity_handle || v.location_xy) && (
+                      <p className="font-mono text-gray-500">
+                        {v.entity_handle ? `Handle: ${v.entity_handle} ` : ""}
+                        {v.location_xy
+                          ? `Loc: ${JSON.stringify(v.location_xy)}`
+                          : ""}
+                      </p>
+                    )}
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
         </section>
       )}
-
-      <section className="mt-10 grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border p-5">
-          <div className="text-sm font-semibold">Free Starter</div>
-          <div className="mt-1 text-2xl font-bold">$0</div>
-          <p className="mt-2 text-xs text-gray-600">
-            3 DXF audits/mo + basic layer & annotation scan.
-          </p>
-        </div>
-        <div className="rounded-xl border border-black p-5">
-          <div className="text-sm font-semibold">Solo Drafter / Pro</div>
-          <div className="mt-1 text-2xl font-bold">$49/mo</div>
-          <p className="mt-2 text-xs text-gray-600">
-            50 audits/mo + redlined DXF output & compliance summary.
-          </p>
-        </div>
-        <div className="rounded-xl border p-5">
-          <div className="text-sm font-semibold">Firm / Builder Team</div>
-          <div className="mt-1 text-2xl font-bold">$199/mo</div>
-          <p className="mt-2 text-xs text-gray-600">
-            Unlimited audits, custom zoning rules, and Revit/CAD workflows.
-          </p>
-        </div>
-      </section>
     </main>
   );
 }
