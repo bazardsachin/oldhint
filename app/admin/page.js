@@ -1,131 +1,157 @@
 "use client";
-import { useState } from "react";
 
-// IDEA READER ADMIN - Agents read your COMPLETE IDEA like a human
-// Upload to: app/admin/page.js - Overwrite - Commit - Redeploy once
-// How to use: Paste your FULL idea in the big box -> Tap SAVE IDEA -> Agents read it -> Tap ASK CEO -> Tap YES
+import React, { useEffect, useState } from "react";
 
-const DEFAULT_IDEA = `OldHint - Complete Idea:
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
-OldHint is TikTok for old people life hacks.
-Real old people / families post life hacks from years of skills - building/restoring a car, grandma making pickles, clogged toilet, biryani, SBC 350 engine rebuild, restore 1968 Charger Dodge.
-Every TikTok option + creative ideas.
+export default function AdminAgentPage() {
+  const [command, setCommand] = useState("");
+  const [target, setTarget] = useState("cad-checker");
+  const [jobs, setJobs] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState(null);
 
-People can:
-1. Make an account - Viewer, Old Person, Pro
-2. Post a Tip / Video - Title + steps, goes live
-3. Post a Job - 60 seconds, phone optional
-4. Hire a Pro - Calgary first, Verified, reviews only after booked job with job photos + price paid
-5. Save to Family Vault - Save tips for kids, forever
-6. Search with AI - Ask anything, get exact step-by-step + big AI tutorial video on-site of engine/item itself assembling/disassembling, NOT YouTube, NOT small answer
-
-Design: Premium TikTok style, black + red, phone-first, clean real website, no dev notes, no agent text visible to customers.
-Goal: Make me successful. Agents must be autonomous, self-learning, self-healing, test and correct any mistake by themselves, work 24x7 like a whole office team.
-Agents ask ONE permission, I say YES, they do the work.`;
-
-export default function Admin() {
-  const [idea, setIdea] = useState(DEFAULT_IDEA);
-  const [cmd, setCmd] = useState("Build the complete OldHint startup from my IDEA above - all features working");
-  const [plan, setPlan] = useState(null);
-  const [status, setStatus] = useState("Paste your complete idea above. Agents will read ALL of it like a human.");
-  const [working, setWorking] = useState(false);
-  const [savedIdea, setSavedIdea] = useState("");
-  const [done, setDone] = useState(false);
-
-  async function saveIdea() {
-    setWorking(true); setStatus("Saving your complete idea... Agents are reading it...");
+  async function loadJobs() {
     try {
-      const res = await fetch("/api/ai-agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save_idea", idea }) });
+      const res = await fetch(`${API_BASE}/api/v1/admin/jobs`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
       const data = await res.json();
-      if (!data.ok) { setStatus("Save failed: " + data.message); setWorking(false); return; }
-      setSavedIdea(idea);
-      setStatus("✅ IDEA SAVED + READ by Agents. CEO understood: " + (data.understood || "OldHint full concept") + " - Now tap ASK CEO below.");
-      setWorking(false);
-    } catch(e) { setStatus("Error: " + e.message); setWorking(false); }
+      setJobs(Array.isArray(data) ? data : []);
+    } catch {
+      // Keep current jobs if backend is unreachable
+    }
   }
 
-  async function askCEO() {
-    setWorking(true); setDone(false); setPlan(null);
-    setStatus("CEO is reading your COMPLETE IDEA again... Breaking it into tasks for the whole team...");
-    try {
-      const res = await fetch("/api/ai-agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command: cmd, idea, action: "propose" }) });
-      const data = await res.json();
-      if (!data.ok) { setStatus("CEO Error: " + data.message); setWorking(false); return; }
-      setPlan(data.plan);
-      setStatus("CEO READ your idea. Plan below. Tap YES, PROCEED and whole team builds it.");
-      setWorking(false);
-    } catch(e) { setStatus("Error: " + e.message); setWorking(false); }
-  }
+  useEffect(() => {
+    loadJobs();
+    const timer = setInterval(loadJobs, 2500);
+    return () => clearInterval(timer);
+  }, []);
 
-  async function proceed() {
-    setWorking(true);
-    setStatus("YES received. Whole office working from your IDEA... Coder -> Tester -> Builder -> Designer -> SEO -> Marketing -> Growth. Self-test + self-heal. Do not close...");
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (!command.trim()) return;
+    setSubmitting(true);
+    setMessage(null);
     try {
-      const res = await fetch("/api/ai-agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command: cmd, idea, action: "proceed" }) });
-      const data = await res.json();
-      if (!data.ok) { setStatus("Team Error: " + data.message + " - Tester will self-heal. Tap YES again."); setWorking(false); return; }
-      setStatus("DONE: " + data.message);
-      setDone(true); setWorking(false);
-    } catch(e) { setStatus("Error: " + e.message); setWorking(false); }
+      const res = await fetch(`${API_BASE}/api/v1/admin/command`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          command: command.trim(),
+          target,
+          ruleset_name: "residential_base.json",
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(`Request failed with status ${res.status}`);
+      }
+      const created = await res.json();
+      setJobs((prev) => [created, ...prev]);
+      setCommand("");
+      setMessage(`Queued job ${String(created.job_id || "").slice(0, 8)}...`);
+      await loadJobs();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Failed to send command");
+    } finally {
+      setSubmitting(false);
+    }
   }
-
-  const inputStyle = { width: "100%", padding: "14px", borderRadius: "14px", border: "1px solid #ddd", marginTop: "8px", fontSize: "14px", background: "white", color: "black", outline: "none", boxSizing: "border-box" };
 
   return (
-    <div style={{ minHeight: "100vh", background: "#f5f5f4", fontFamily: "system-ui, sans-serif", padding: "16px" }}>
-      <div style={{ maxWidth: "720px", margin: "0 auto" }}>
-        <div style={{ background: "#1a1a1a", color: "white", borderRadius: "20px", padding: "18px" }}>
-          <div style={{ fontSize: "22px", fontWeight: "900" }}>OldHint CEO Office - IDEA READER</div>
-          <div style={{ fontSize: "13px", color: "#ccc", marginTop: "4px" }}>Agents read your COMPLETE IDEA like a human • Remember it • Build from it • Self-Learn + Self-Heal</div>
-          <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "12px" }}>
-            {["CEO","Coder","Builder","Tester","Designer","SEO","Marketing","Growth"].map(function(t){ return <span key={t} style={{ background: "#333", padding: "5px 10px", borderRadius: "20px", fontSize: "11px", fontWeight: "800" }}>{t}</span>; })}
-          </div>
-        </div>
-
-        <div style={{ background: "white", borderRadius: "18px", padding: "16px", marginTop: "12px", border: "1px solid #eee" }}>
-          <div style={{ fontWeight: "900", fontSize: "14px", color: "black" }}>1. YOUR COMPLETE IDEA - Paste / Edit your full plan here</div>
-          <div style={{ fontSize: "12px", color: "#666" }}>Agents read ALL of this, not just one line. Edit it anytime, tap SAVE IDEA, agents re-read it.</div>
-          <textarea value={idea} onChange={function(e){ setIdea(e.target.value); }} rows={14} style={{ ...inputStyle, lineHeight: "1.6" }} />
-          <div onClick={saveIdea} style={{ background: "#1a1a1a", color: "white", textAlign: "center", padding: "13px", borderRadius: "14px", fontWeight: "900", marginTop: "10px", cursor: "pointer" }}>{working ? "Saving + Reading..." : "💾 SAVE IDEA - Let Agents Read It"}</div>
-          {savedIdea ? <div style={{ fontSize: "12px", color: "#16a34a", fontWeight: "800", marginTop: "8px" }}>✅ Idea saved. Agents remember this idea for all future work.</div> : null}
-        </div>
-
-        <div style={{ background: "white", borderRadius: "18px", padding: "16px", marginTop: "12px", border: "1px solid #eee" }}>
-          <div style={{ fontWeight: "900", fontSize: "14px", color: "black" }}>2. What should team do from this IDEA now?</div>
-          <textarea value={cmd} onChange={function(e){ setCmd(e.target.value); }} rows={2} style={inputStyle} />
-          <div onClick={askCEO} style={{ background: "#1a1a1a", color: "white", textAlign: "center", padding: "13px", borderRadius: "14px", fontWeight: "900", marginTop: "10px", cursor: "pointer" }}>{working ? "CEO Reading Idea..." : "Ask CEO for Plan from My IDEA"}</div>
-        </div>
-
-        <div style={{ background: "#FFFBEB", borderRadius: "18px", padding: "16px", marginTop: "12px" }}>
-          <div style={{ fontWeight: "900", fontSize: "14px", color: "black" }}>CEO Status</div>
-          <div style={{ fontSize: "13px", color: "#333", marginTop: "6px", lineHeight: "1.5" }}>{status}</div>
-          {done ? <div style={{ background: "#dcfce7", color: "black", padding: "10px", borderRadius: "10px", marginTop: "10px", fontSize: "13px", fontWeight: "800" }}>Check oldhint.com in 1-2 min (CTRL+SHIFT+R). Agents learned from your IDEA. If anything wrong, just type it - agents self-heal.</div> : null}
-        </div>
-
-        {plan ? (
-          <div style={{ background: "white", borderRadius: "18px", padding: "16px", marginTop: "12px", border: "1px solid #eee" }}>
-            <div style={{ fontWeight: "900", fontSize: "14px", color: "black" }}>3. CEO Plan from YOUR IDEA - Needs Your ONE Permission</div>
-            <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "10px" }}>
-              {plan.map(function(p){ return <div key={p.id} style={{ background: "#f5f5f4", borderRadius: "12px", padding: "10px", fontSize: "13px", color: "black" }}><b>{p.agent}:</b> {p.task}</div>; })}
-            </div>
-            <div onClick={proceed} style={{ background: "#16a34a", color: "white", textAlign: "center", padding: "14px", borderRadius: "14px", fontWeight: "900", marginTop: "12px", cursor: "pointer", fontSize: "16px" }}>{working ? "Whole Team Working from Your IDEA..." : "YES, PROCEED - Whole Team, Do It"}</div>
-            <div style={{ fontSize: "11px", color: "#888", textAlign: "center", marginTop: "6px" }}>You say YES once. Team does everything. Tester self-tests, Coder self-heals until Ready.</div>
-          </div>
-        ) : null}
-
-        <div style={{ background: "white", borderRadius: "18px", padding: "16px", marginTop: "12px", border: "1px solid #eee" }}>
-          <div style={{ fontWeight: "900", fontSize: "14px", color: "black" }}>How Your Office Works</div>
-          <div style={{ fontSize: "12px", color: "#666", marginTop: "6px", lineHeight: "1.7" }}>
-            👑 CEO - Reads your COMPLETE IDEA, remembers it, makes plan<br/>
-            💻 Coder - Builds from IDEA, never undefined variable<br/>
-            🧪 Tester - Self-tests before commit, self-heals after build error<br/>
-            🏗️ Builder - Real GitHub commit + Vercel Ready<br/>
-            🎨 Designer - Premium TikTok, not cheap<br/>
-            📈 Growth - Learns every job, saves lesson, never repeats mistake<br/>
-            <b>You are the Boss. You paste IDEA once. You say YES once. Team does the rest.</b>
-          </div>
-        </div>
+    <main className="mx-auto max-w-4xl p-6 space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">oldhint.com Admin Agent Console</h1>
+        <p className="text-sm text-gray-600">
+          Send commands to route tasks across your CAD checker, UI builder, and
+          agent workflows.
+        </p>
       </div>
-    </div>
+
+      <form
+        onSubmit={handleSubmit}
+        className="rounded-lg border p-4 space-y-4 bg-white shadow-sm"
+      >
+        <div className="flex flex-col sm:flex-row gap-3">
+          <label className="text-sm font-medium flex flex-col gap-1 sm:w-52">
+            Target Agent
+            <select
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              className="rounded border px-3 py-2 text-sm bg-white"
+            >
+              <option value="cad-checker">CAD Checker & Rules</option>
+              <option value="website-ui">Website / UI Builder</option>
+              <option value="general-agent">General Agent Task</option>
+            </select>
+          </label>
+
+          <label className="text-sm font-medium flex flex-col gap-1 flex-1">
+            Command Prompt
+            <input
+              type="text"
+              value={command}
+              onChange={(e) => setCommand(e.target.value)}
+              placeholder="e.g., Check residential_base.json and prepare UI layout for DXF violations"
+              className="rounded border px-3 py-2 text-sm"
+            />
+          </label>
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-xs text-gray-500">
+            API: {API_BASE}/api/v1/admin/command
+          </span>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded bg-black px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          >
+            {submitting ? "Dispatching..." : "Run Command"}
+          </button>
+        </div>
+
+        {message && <p className="text-sm text-blue-700">{message}</p>}
+      </form>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Agent Job Queue & Results</h2>
+        {jobs.length === 0 ? (
+          <p className="text-sm text-gray-500">
+            No commands dispatched yet. Enter a command above to start.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {jobs.map((job) => (
+              <div
+                key={job.job_id}
+                className="rounded-lg border p-4 bg-white space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-mono uppercase px-2 py-0.5 rounded bg-gray-100">
+                    {job.target} • {job.status}
+                  </span>
+                  <span className="text-xs text-gray-400 font-mono">
+                    {String(job.job_id || "").slice(0, 8)}
+                  </span>
+                </div>
+                <p className="font-medium text-sm">{job.command}</p>
+                {job.error && (
+                  <p className="text-xs text-red-600">{job.error}</p>
+                )}
+                {job.output && (
+                  <pre className="text-xs bg-gray-50 p-3 rounded overflow-x-auto">
+                    {JSON.stringify(job.output, null, 2)}
+                  </pre>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </main>
   );
 }
