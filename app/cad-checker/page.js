@@ -53,6 +53,10 @@ export default function CadCheckerPage() {
 
   const report = result?.audit_report || null;
   const violations = Array.isArray(report?.violations) ? report.violations : [];
+  const downloadUrl =
+    result?.job_id && result?.redlined_dxf_path
+      ? `${API_BASE}/api/v1/redlined/${result.job_id}`
+      : null;
 
   return (
     <main className="mx-auto max-w-4xl p-6 space-y-6">
@@ -121,9 +125,20 @@ export default function CadCheckerPage() {
           )}
 
           {result.redlined_dxf_path && (
-            <p className="text-xs font-mono bg-gray-50 p-2 rounded break-all">
-              Redlined DXF: {result.redlined_dxf_path}
-            </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded bg-gray-50 p-2.5">
+              <span className="text-xs font-mono break-all text-gray-700">
+                Redlined DXF: {result.redlined_dxf_path}
+              </span>
+              {downloadUrl && (
+                <a
+                  href={downloadUrl}
+                  download={`${result.job_id}_redlined.dxf`}
+                  className="shrink-0 rounded bg-black px-3 py-1.5 text-xs font-medium text-white"
+                >
+                  Download Redlined DXF
+                </a>
+              )}
+            </div>
           )}
 
           <div className="space-y-2">
