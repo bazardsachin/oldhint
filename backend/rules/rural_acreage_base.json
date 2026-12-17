@@ -1,0 +1,1 @@
+{"required_layers": ["PROPERTY_BOUNDARY", "BUILDING_FOOTPRINT", "WELL_SETBACK", "SEPTIC_FIELD", "ACCESS_ROAD"], "min_setback_meters": 6.0, "redline_layer": "AI_REDLINE", "notes": "Verify rural parcel setbacks, structure placement, water well and septic clearances, and access roads."}
