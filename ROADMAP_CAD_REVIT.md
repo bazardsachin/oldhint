@@ -1,0 +1,1 @@
+# oldhint.com Automated AutoCAD & Revit Drafting & Compliance Checker\n\n- Deterministic DXF layer and setback audit engine (ezdxf + Shapely)\n- Dynamic JSON rulesets, violation reporting, and redlined DXF download\n- Admin command console (/admin) with ruleset controls, sample DXF generation, and GitHub commits
