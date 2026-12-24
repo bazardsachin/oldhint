@@ -1,0 +1,13 @@
+{
+  "name": "Residential Base (1.5m setback)",
+  "required_layers": [
+    "LOT_BOUNDARY",
+    "BUILDING_FOOTPRINT",
+    "WALLS",
+    "DIMENSIONS",
+    "DOORS"
+  ],
+  "min_setback_meters": 1.5,
+  "redline_layer": "REDLINE_FLAGS",
+  "notes": "Flag missing standard layers, tight setbacks, or missing annotations on residential floor plans."
+}

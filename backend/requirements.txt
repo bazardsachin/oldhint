@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+ezdxf
+shapely
+pydantic
+openai
+python-multipart
+reportlab
