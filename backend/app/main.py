@@ -8,10 +8,18 @@ from pathlib import Path
 import ezdxf
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, Field
 
 from app.admin_agent import router as admin_agent_router
 from app.bim_parser import extract_bim_summary
+from app.cad_generator import (
+    CAD_DISCLAIMER,
+    export_dxf,
+    export_ifc_json,
+    export_svg,
+    parse_cad_command,
+)
 from app.cad_parser import extract_cad_summary
 from app.cad_writer import annotate_dxf_with_redlines
 from app.rule_engine import run_compliance_audit
@@ -175,3 +183,82 @@ def download_redlined_dxf(job_id: str):
     if not target.is_relative_to(WORK_DIR) or not target.exists():
         raise HTTPException(status_code=404, detail="Redlined DXF not found")
     return FileResponse(path=str(target), media_type="application/dxf", filename=target.name)
+
+
+class GenerateCadRequest(BaseModel):
+    prompt: str = Field(..., min_length=2, description="Plain-English architectural or logo/vector command")
+    mode: str = Field(default="floorplan", pattern="^(floorplan|logo)$")
+    ruleset_name: str = Field(default="residential_base.json")
+    units: str = Field(default="imperial", pattern="^(metric|imperial)$")
+
+
+@app.post("/api/v1/generate-cad")
+def generate_cad(req: GenerateCadRequest):
+    job_id = str(uuid.uuid4())
+    ruleset, actual_ruleset_name, ruleset_fallback = _load_ruleset(req.ruleset_name)
+    spec = parse_cad_command(
+        prompt=req.prompt,
+        mode=req.mode,
+        ruleset_name=actual_ruleset_name,
+        units=req.units,
+    )
+
+    dxf_path = (WORK_DIR / f"{job_id}_generated.dxf").resolve()
+    svg_path = (WORK_DIR / f"{job_id}_generated.svg").resolve()
+    ifc_path = (WORK_DIR / f"{job_id}_generated.ifc.json").resolve()
+
+    export_dxf(spec, str(dxf_path))
+    svg_preview = export_svg(spec, str(svg_path))
+    export_ifc_json(spec, str(ifc_path))
+
+    audit_report = None
+    if req.mode == "floorplan":
+        summary = extract_cad_summary(str(dxf_path))
+        audit_report = run_compliance_audit(summary, ruleset).model_dump()
+
+    return {
+        "job_id": job_id,
+        "mode": req.mode,
+        "units": req.units,
+        "ruleset_requested": req.ruleset_name,
+        "ruleset_used": actual_ruleset_name,
+        "ruleset_fallback": ruleset_fallback,
+        "disclaimer": CAD_DISCLAIMER,
+        "spec_json": spec,
+        "svg_preview": svg_preview,
+        "download_urls": {
+            "dxf": f"/api/v1/generated/{job_id}/dxf",
+            "svg": f"/api/v1/generated/{job_id}/svg",
+            "ifc_json": f"/api/v1/generated/{job_id}/ifc-json",
+        },
+        "audit_report": audit_report,
+    }
+
+
+def _resolve_generated_file(job_id: str, suffix: str) -> Path:
+    try:
+        validated_id = str(uuid.UUID(job_id))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid job_id format.")
+    target = (WORK_DIR / f"{validated_id}_generated{suffix}").resolve()
+    if not target.is_relative_to(WORK_DIR) or not target.exists():
+        raise HTTPException(status_code=404, detail="Generated CAD deliverable not found")
+    return target
+
+
+@app.get("/api/v1/generated/{job_id}/dxf")
+def download_generated_dxf(job_id: str):
+    target = _resolve_generated_file(job_id, ".dxf")
+    return FileResponse(path=str(target), media_type="application/dxf", filename=target.name)
+
+
+@app.get("/api/v1/generated/{job_id}/svg")
+def download_generated_svg(job_id: str):
+    target = _resolve_generated_file(job_id, ".svg")
+    return Response(content=target.read_text(encoding="utf-8"), media_type="image/svg+xml")
+
+
+@app.get("/api/v1/generated/{job_id}/ifc-json")
+def download_generated_ifc_json(job_id: str):
+    target = _resolve_generated_file(job_id, ".ifc.json")
+    return FileResponse(path=str(target), media_type="application/json", filename=target.name)
