@@ -9,6 +9,8 @@ from typing import Any, Dict, List, Optional
 
 import ezdxf
 
+from app.cad_knowledge import AUTOCAD_REVIT_KNOWLEDGE_BASE
+
 CAD_DISCLAIMER = (
     "SCHEMATIC DRAFTING AID - REQUIRES LICENSED PE/ARCHITECT REVIEW BEFORE PERMIT SUBMISSION."
 )
@@ -51,7 +53,48 @@ LAYER_STYLES: Dict[str, Dict[str, Any]] = {
 }
 
 
+def _gemini_enhance_spec(prompt: str, base_spec: Dict[str, Any]) -> Dict[str, Any]:
+    """Use Gemini AI (if GEMINI_API_KEY is set) with the AutoCAD/Revit Knowledge Base."""
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return base_spec
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
+        payload = {
+            "contents": [{
+                "parts": [{
+                    "text": (
+                        f"{AUTOCAD_REVIT_KNOWLEDGE_BASE}\n\n"
+                        f"User CAD/BIM Request: {prompt}\n"
+                        "Provide a concise 2-sentence professional drafter note covering structural framing, "
+                        "MEP/HVAC coordination, and code compliance for this design. Plain text only."
+                    )
+                }]
+            }]
+        }
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            candidates = data.get("candidates") or []
+            if candidates:
+                parts = candidates[0].get("content", {}).get("parts", [])
+                if parts and parts[0].get("text"):
+                    base_spec["llm_notes"] = parts[0]["text"].strip()
+                    base_spec["ai_engine"] = "gemini-2.0-flash"
+    except Exception:
+        pass
+    return base_spec
+
+
 def _ollama_enhance_spec(prompt: str, base_spec: Dict[str, Any]) -> Dict[str, Any]:
+    base_spec = _gemini_enhance_spec(prompt, base_spec)
+    if base_spec.get("llm_notes"):
+        return base_spec
     if os.environ.get("ENABLE_OLLAMA", "").strip().lower() not in ("1", "true", "yes"):
         return base_spec
     ollama_url = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/generate").strip()
@@ -310,9 +353,9 @@ def export_dxf(spec: Dict[str, Any], out_path: str) -> str:
         ox, oy = lvl["offset_x"], lvl["offset_y"]
         lx, ly, lw, lh = bldg["x"] + ox, bldg["y"] + oy, bldg["w"], bldg["h"]
 
-        # Exterior double-line wall (200mm = 0.2m)
-        msp.add_lwpolyline([(lx, ly), (lx + lw, ly), (lx + lw, ly + lh), (lx, ly + lh)], close=True, dxfattribs={"layer": "A-WALL"})
-        msp.add_lwpolyline([(lx + 0.2, ly + 0.2), (lx + lw - 0.2, ly + 0.2), (lx + lw - 0.2, ly + lh - 0.2), (lx + 0.2, ly + lh - 0.2)], close=True, dxfattribs={"layer": "WALLS"})
+        # Exterior double-line wall (200mm = 0.2m) with 3D extrusion height (2.74m) for AutoCAD 3D / Revit
+        msp.add_lwpolyline([(lx, ly), (lx + lw, ly), (lx + lw, ly + lh), (lx, ly + lh)], close=True, dxfattribs={"layer": "A-WALL", "thickness": 2.74})
+        msp.add_lwpolyline([(lx + 0.2, ly + 0.2), (lx + lw - 0.2, ly + 0.2), (lx + lw - 0.2, ly + lh - 0.2), (lx + 0.2, ly + lh - 0.2)], close=True, dxfattribs={"layer": "WALLS", "thickness": 2.74})
 
         # Structural foundation, gridlines & beams
         msp.add_lwpolyline([(lx - 0.35, ly - 0.35), (lx + lw + 0.35, ly - 0.35), (lx + lw + 0.35, ly + lh + 0.35), (lx - 0.35, ly + lh + 0.35)], close=True, dxfattribs={"layer": "S-FNDN"})
@@ -475,6 +518,15 @@ def export_svg(spec: Dict[str, Any], out_path: Optional[str] = None, visible_lay
         # Overall Dimension String
         arch_g.append(f'<line x1="{px:.1f}" y1="{py+ph+18:.1f}" x2="{px+pw:.1f}" y2="{py+ph+18:.1f}" stroke="#f43f5e" stroke-width="1"/>')
         arch_g.append(f'<text x="{px+pw/2:.1f}" y="{py+ph+30:.1f}" text-anchor="middle" fill="#fda4af" font-size="10">OVERALL: {_fmt_dim(lw, units)}</text>')
+
+        # Stairwell with treads + UP/DOWN arrow when multi-storey
+        if len(levels) > 1:
+            sx, sy, sw, sh = px + pw - 56, py + ph - 44, 44, 34
+            arch_g.append(f'<rect x="{sx:.1f}" y="{sy:.1f}" width="{sw}" height="{sh}" fill="#0f172a" stroke="#cbd5e1" stroke-width="1.2"/>')
+            for st in range(1, 7):
+                arch_g.append(f'<line x1="{sx + st*6:.1f}" y1="{sy:.1f}" x2="{sx + st*6:.1f}" y2="{sy+sh:.1f}" stroke="#64748b" stroke-width="0.9"/>')
+            stair_lbl = "UP" if lvl_idx == 0 else "DN"
+            arch_g.append(f'<text x="{sx+sw/2:.1f}" y="{sy+sh/2+3:.1f}" text-anchor="middle" fill="#facc15" font-size="8" font-weight="bold">{stair_lbl}</text>')
 
         # Rooms: interior partitions, door swings, window breaks, fixtures, room tags
         for r in lvl["rooms"]:
