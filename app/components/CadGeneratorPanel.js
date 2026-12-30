@@ -35,6 +35,8 @@ export default function CadGeneratorPanel() {
   const [result, setResult] = useState(null);
   const [auditResult, setAuditResult] = useState(null);
   const [error, setError] = useState(null);
+  const [sheetTab, setSheetTab] = useState("all");
+  const [zoom, setZoom] = useState(1);
 
   function toggleDiscipline(key) {
     if (key === "logo") {
@@ -260,13 +262,68 @@ export default function CadGeneratorPanel() {
           </div>
 
           <div className="rounded-xl border border-slate-700 bg-slate-950 p-4">
-            <h3 className="mb-2 text-sm font-semibold text-slate-200">
-              Live Blueprint Preview
-            </h3>
-            <div
-              className="overflow-auto rounded-lg border border-slate-800"
-              dangerouslySetInnerHTML={{ __html: result.svg_preview }}
-            />
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: "all", label: "All Layers" },
+                  { id: "arch", label: "A-101 Architectural" },
+                  { id: "struct", label: "S-101 Structural" },
+                  { id: "hvac", label: "M-101 HVAC" },
+                  { id: "mep", label: "P-101/E-101 MEP" },
+                  { id: "legend", label: "Legend & Schedules" },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setSheetTab(tab.id)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                      sheetTab === tab.id
+                        ? "bg-sky-600 text-white"
+                        : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))}
+                  className="rounded bg-slate-800 px-2 py-1 text-slate-200 hover:bg-slate-700"
+                >
+                  -
+                </button>
+                <span className="px-1 text-slate-400">{Math.round(zoom * 100)}%</span>
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(3, +(z + 0.25).toFixed(2)))}
+                  className="rounded bg-slate-800 px-2 py-1 text-slate-200 hover:bg-slate-700"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoom(1)}
+                  className="rounded bg-slate-800 px-2 py-1 text-slate-200 hover:bg-slate-700"
+                >
+                  Fit to Sheet
+                </button>
+              </div>
+            </div>
+            <style>{`
+              ${sheetTab === "arch" ? "#layer-struct, #layer-hvac, #layer-mep { display: none; }" : ""}
+              ${sheetTab === "struct" ? "#layer-hvac, #layer-mep { display: none; }" : ""}
+              ${sheetTab === "hvac" ? "#layer-struct, #layer-mep { display: none; }" : ""}
+              ${sheetTab === "mep" ? "#layer-struct, #layer-hvac { display: none; }" : ""}
+              ${sheetTab === "legend" ? "#layer-arch, #layer-struct, #layer-hvac, #layer-mep, #layer-lot { display: none; }" : ""}
+            `}</style>
+            <div className="overflow-auto rounded-lg border border-slate-800">
+              <div
+                style={{ transform: `scale(${zoom})`, transformOrigin: "top left" }}
+                dangerouslySetInnerHTML={{ __html: result.svg_preview }}
+              />
+            </div>
           </div>
 
           {rooms.length > 0 && (

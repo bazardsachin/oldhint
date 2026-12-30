@@ -3,19 +3,17 @@ import math
 import os
 import re
 import urllib.request
+from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import ezdxf
 
 CAD_DISCLAIMER = (
-    "SCHEMATIC DRAFTING AID ONLY: Generated architectural, structural, MEP, and HVAC "
-    "drawings are conceptual/schematic outputs for early planning and drafting. They must be "
-    "reviewed, stamped, and approved by a licensed Professional Engineer (PE) or Architect "
-    "before permit submission or construction."
+    "SCHEMATIC DRAFTING AID - REQUIRES LICENSED PE/ARCHITECT REVIEW BEFORE PERMIT SUBMISSION."
 )
 
-# ACI colors for DXF layers
+# AIA-standard + compliance-compatible DXF layers
 LAYER_STYLES: Dict[str, Dict[str, Any]] = {
     "LOT_BOUNDARY": {"color": 3, "linetype": "DASHED"},
     "PROPERTY_BOUNDARY": {"color": 3, "linetype": "DASHED"},
@@ -23,21 +21,29 @@ LAYER_STYLES: Dict[str, Dict[str, Any]] = {
     "WALLS": {"color": 7, "linetype": "CONTINUOUS"},
     "DOORS": {"color": 2, "linetype": "CONTINUOUS"},
     "DIMENSIONS": {"color": 1, "linetype": "CONTINUOUS"},
-    "ROOM_LABELS": {"color": 7, "linetype": "CONTINUOUS"},
-    "STRUCT_GRID": {"color": 8, "linetype": "CENTER"},
-    "STRUCT_FOUNDATION": {"color": 5, "linetype": "DASHED"},
-    "STRUCT_BEAMS": {"color": 6, "linetype": "CONTINUOUS"},
-    "MEP_PLUMBING": {"color": 4, "linetype": "CONTINUOUS"},
-    "MEP_ELECTRICAL": {"color": 2, "linetype": "CONTINUOUS"},
-    "MEP_LIGHTING": {"color": 2, "linetype": "DASHED"},
-    "HVAC_SUPPLY": {"color": 5, "linetype": "CONTINUOUS"},
-    "HVAC_RETURN": {"color": 1, "linetype": "DASHED"},
-    "HVAC_DIFFUSERS": {"color": 5, "linetype": "CONTINUOUS"},
+    "A-WALL": {"color": 7, "linetype": "CONTINUOUS"},
+    "A-DOOR": {"color": 2, "linetype": "CONTINUOUS"},
+    "A-GLAZ": {"color": 4, "linetype": "CONTINUOUS"},
+    "A-FIXT": {"color": 6, "linetype": "CONTINUOUS"},
+    "A-DIMS": {"color": 1, "linetype": "CONTINUOUS"},
+    "A-ANNO": {"color": 7, "linetype": "CONTINUOUS"},
+    "S-GRID": {"color": 8, "linetype": "CENTER"},
+    "S-FNDN": {"color": 5, "linetype": "DASHED"},
+    "S-BEAM": {"color": 6, "linetype": "CONTINUOUS"},
+    "M-DUCT-SUP": {"color": 5, "linetype": "CONTINUOUS"},
+    "M-DUCT-RET": {"color": 1, "linetype": "DASHED"},
+    "M-EQPM": {"color": 4, "linetype": "CONTINUOUS"},
+    "P-PIPE-CW": {"color": 5, "linetype": "CONTINUOUS"},
+    "P-PIPE-HW": {"color": 1, "linetype": "DASHED"},
+    "P-PIPE-SAN": {"color": 3, "linetype": "DASHDOT"},
+    "E-LITE": {"color": 2, "linetype": "CONTINUOUS"},
+    "E-POWR": {"color": 30, "linetype": "CONTINUOUS"},
+    "E-SWCH": {"color": 2, "linetype": "DASHED"},
     "WELL_SETBACK": {"color": 4, "linetype": "DASHED"},
     "SEPTIC_FIELD": {"color": 30, "linetype": "DASHED"},
     "ACCESS_ROAD": {"color": 8, "linetype": "CONTINUOUS"},
-    "LEGENDS": {"color": 7, "linetype": "CONTINUOUS"},
-    "TITLE_BLOCK": {"color": 7, "linetype": "CONTINUOUS"},
+    "G-LEGD": {"color": 7, "linetype": "CONTINUOUS"},
+    "G-TTLB": {"color": 7, "linetype": "CONTINUOUS"},
     "LOGO_FRAME": {"color": 4, "linetype": "CONTINUOUS"},
     "LOGO_OUTLINE": {"color": 7, "linetype": "CONTINUOUS"},
     "LOGO_ACCENT": {"color": 2, "linetype": "CONTINUOUS"},
@@ -46,21 +52,18 @@ LAYER_STYLES: Dict[str, Dict[str, Any]] = {
 
 
 def _ollama_enhance_spec(prompt: str, base_spec: Dict[str, Any]) -> Dict[str, Any]:
-    """Optionally refine spec notes/metadata using local Ollama if enabled."""
     if os.environ.get("ENABLE_OLLAMA", "").strip().lower() not in ("1", "true", "yes"):
         return base_spec
     ollama_url = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/generate").strip()
     ollama_model = os.environ.get("OLLAMA_MODEL", "llama3.2").strip()
     try:
-        llm_prompt = (
-            "You are a CAD/BIM drafting assistant. Given this user request:\n"
-            f'"{prompt}"\n'
-            "Provide a concise 1-sentence architectural program summary. "
-            "Return only plain text."
-        )
         req = urllib.request.Request(
             ollama_url,
-            data=json.dumps({"model": ollama_model, "prompt": llm_prompt, "stream": False}).encode("utf-8"),
+            data=json.dumps({
+                "model": ollama_model,
+                "prompt": f'Summarize this architectural program in 1 concise sentence: "{prompt}"',
+                "stream": False,
+            }).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
@@ -107,123 +110,75 @@ def _parse_floorplan_command(prompt: str, ruleset_name: str, units: str) -> Dict
     has_den = "den" in lower or "office" in lower or "study" in lower
     has_family = "family" in lower
     has_bonus = "bonus" in lower
-    has_living = "living" in lower or True
-    has_kitchen = "kitchen" in lower or True
-    has_dining = "dining" in lower or True
 
-    # Building footprint in meters (e.g., 14m x 10m)
-    b_w = 14.0
-    b_h = 10.0
+    b_w, b_h = 14.0, 10.0
     lot_w = b_w + 2 * (setback + 2.0)
     lot_h = b_h + 2 * (setback + 2.0)
     bx0 = setback + 2.0
     by0 = setback + 2.0
 
-    # Main floor layout (origin at bx0, by0)
-    main_rooms: List[Dict[str, Any]] = []
-    # Top row of main floor: Kitchen (left), Dining (mid), Living (right)
-    # Bottom row of main floor: Den (left), Family Room (mid), Foyer/Mech/Powder (right)
     top_h = 5.2
     bot_h = b_h - top_h
-    if has_kitchen:
-        main_rooms.append({"name": "Kitchen", "x": bx0, "y": by0 + bot_h, "w": 4.6, "h": top_h, "type": "wet", "level": "Main Floor"})
-    if has_dining:
-        main_rooms.append({"name": "Dining", "x": bx0 + 4.6, "y": by0 + bot_h, "w": 4.2, "h": top_h, "type": "living", "level": "Main Floor"})
-    if has_living:
-        main_rooms.append({"name": "Living Room", "x": bx0 + 8.8, "y": by0 + bot_h, "w": b_w - 8.8, "h": top_h, "type": "living", "level": "Main Floor"})
-
+    main_rooms: List[Dict[str, Any]] = [
+        {"name": "Kitchen", "x": bx0, "y": by0 + bot_h, "w": 4.6, "h": top_h, "type": "kitchen", "level": "Main Floor", "clg": "9'-0\" CLG" if units == "imperial" else "2.74m CLG"},
+        {"name": "Dining", "x": bx0 + 4.6, "y": by0 + bot_h, "w": 4.2, "h": top_h, "type": "living", "level": "Main Floor", "clg": "9'-0\" CLG" if units == "imperial" else "2.74m CLG"},
+        {"name": "Living Room", "x": bx0 + 8.8, "y": by0 + bot_h, "w": b_w - 8.8, "h": top_h, "type": "living", "level": "Main Floor", "clg": "9'-0\" CLG" if units == "imperial" else "2.74m CLG"},
+    ]
     cur_x = bx0
     if has_den:
-        main_rooms.append({"name": "Den", "x": cur_x, "y": by0, "w": 4.0, "h": bot_h, "type": "office", "level": "Main Floor"})
+        main_rooms.append({"name": "Den", "x": cur_x, "y": by0, "w": 4.0, "h": bot_h, "type": "office", "level": "Main Floor", "clg": "9'-0\" CLG" if units == "imperial" else "2.74m CLG"})
         cur_x += 4.0
     if has_family:
         fam_w = 5.5 if has_den else 7.5
-        main_rooms.append({"name": "Family Room", "x": cur_x, "y": by0, "w": fam_w, "h": bot_h, "type": "living", "level": "Main Floor"})
+        main_rooms.append({"name": "Family Room", "x": cur_x, "y": by0, "w": fam_w, "h": bot_h, "type": "living", "level": "Main Floor", "clg": "9'-0\" CLG" if units == "imperial" else "2.74m CLG"})
         cur_x += fam_w
     rem_w = (bx0 + b_w) - cur_x
     if rem_w >= 2.0:
-        main_rooms.append({"name": "Foyer / Mech", "x": cur_x, "y": by0, "w": rem_w, "h": bot_h, "type": "utility", "level": "Main Floor"})
+        main_rooms.append({"name": "Foyer / Mech", "x": cur_x, "y": by0, "w": rem_w, "h": bot_h, "type": "utility", "level": "Main Floor", "clg": "9'-0\" CLG" if units == "imperial" else "2.74m CLG"})
 
     levels: List[Dict[str, Any]] = [
         {"name": "Main Floor", "elevation_m": 0.0, "offset_x": 0.0, "offset_y": 0.0, "rooms": main_rooms}
     ]
 
-    # Upper floor placed to the right of Main Floor in 2D CAD sheet space for clear side-by-side viewing
     if has_upper:
         ux0 = bx0 + lot_w + 4.0
         uy0 = by0
         upper_rooms: List[Dict[str, Any]] = []
-        # Split upper floor into bedrooms, baths, and optional bonus room
         bed_w = b_w / max(2, bedrooms)
         for i in range(bedrooms):
             bname = "Master Bedroom" if i == 0 else f"Bedroom {i + 1}"
             upper_rooms.append({
-                "name": bname,
-                "x": ux0 + i * bed_w,
-                "y": uy0 + 4.8,
-                "w": bed_w,
-                "h": b_h - 4.8,
-                "type": "bedroom",
-                "level": "Upper Level",
+                "name": bname, "x": ux0 + i * bed_w, "y": uy0 + 4.8, "w": bed_w, "h": b_h - 4.8,
+                "type": "bedroom", "level": "Upper Level", "clg": "8'-0\" CLG" if units == "imperial" else "2.44m CLG",
             })
-        # Bottom row of upper floor: Baths + Bonus Room
         bath_w = 3.2
         for j in range(baths):
             bth_name = "Master Bath" if j == 0 else f"Bath {j + 1}"
             upper_rooms.append({
-                "name": bth_name,
-                "x": ux0 + j * bath_w,
-                "y": uy0,
-                "w": bath_w,
-                "h": 4.8,
-                "type": "wet",
-                "level": "Upper Level",
+                "name": bth_name, "x": ux0 + j * bath_w, "y": uy0, "w": bath_w, "h": 4.8,
+                "type": "bath", "level": "Upper Level", "clg": "8'-0\" CLG" if units == "imperial" else "2.44m CLG",
             })
         used_w = baths * bath_w
         if has_bonus and (b_w - used_w) >= 3.0:
             upper_rooms.append({
-                "name": "Bonus Room",
-                "x": ux0 + used_w,
-                "y": uy0,
-                "w": b_w - used_w,
-                "h": 4.8,
-                "type": "living",
-                "level": "Upper Level",
+                "name": "Bonus Room", "x": ux0 + used_w, "y": uy0, "w": b_w - used_w, "h": 4.8,
+                "type": "living", "level": "Upper Level", "clg": "8'-0\" CLG" if units == "imperial" else "2.44m CLG",
             })
         elif (b_w - used_w) >= 2.0:
             upper_rooms.append({
-                "name": "Upper Hall / Loft",
-                "x": ux0 + used_w,
-                "y": uy0,
-                "w": b_w - used_w,
-                "h": 4.8,
-                "type": "circulation",
-                "level": "Upper Level",
+                "name": "Upper Hall / Loft", "x": ux0 + used_w, "y": uy0, "w": b_w - used_w, "h": 4.8,
+                "type": "circulation", "level": "Upper Level", "clg": "8'-0\" CLG" if units == "imperial" else "2.44m CLG",
             })
-        levels.append({
-            "name": "Upper Level",
-            "elevation_m": 3.0,
-            "offset_x": lot_w + 4.0,
-            "offset_y": 0.0,
-            "rooms": upper_rooms,
-        })
+        levels.append({"name": "Upper Level", "elevation_m": 3.0, "offset_x": lot_w + 4.0, "offset_y": 0.0, "rooms": upper_rooms})
 
     if has_basement:
-        bx_off = 0.0
         by_off = -(lot_h + 4.0)
         bsmt_rooms = [
-            {"name": "Rec Room", "x": bx0 + bx_off, "y": by0 + by_off, "w": b_w * 0.65, "h": b_h, "type": "living", "level": "Basement"},
-            {"name": "Mechanical & Storage", "x": bx0 + bx_off + b_w * 0.65, "y": by0 + by_off, "w": b_w * 0.35, "h": b_h, "type": "utility", "level": "Basement"},
+            {"name": "Rec Room", "x": bx0, "y": by0 + by_off, "w": b_w * 0.65, "h": b_h, "type": "living", "level": "Basement", "clg": "8'-0\" CLG" if units == "imperial" else "2.44m CLG"},
+            {"name": "Mechanical & Storage", "x": bx0 + b_w * 0.65, "y": by0 + by_off, "w": b_w * 0.35, "h": b_h, "type": "utility", "level": "Basement", "clg": "8'-0\" CLG" if units == "imperial" else "2.44m CLG"},
         ]
-        levels.append({
-            "name": "Basement",
-            "elevation_m": -2.7,
-            "offset_x": bx_off,
-            "offset_y": by_off,
-            "rooms": bsmt_rooms,
-        })
+        levels.append({"name": "Basement", "elevation_m": -2.7, "offset_x": 0.0, "offset_y": by_off, "rooms": bsmt_rooms})
 
-    # Build schedules
     all_rooms = [r for lvl in levels for r in lvl["rooms"]]
     room_schedule = [
         {
@@ -258,18 +213,22 @@ def _parse_floorplan_command(prompt: str, ruleset_name: str, units: str) -> Dict
             "rooms": room_schedule,
             "doors": door_schedule,
             "fixtures": [
-                {"type": "Plumbing Riser / Wet Wall", "count": sum(1 for r in all_rooms if r["type"] == "wet")},
-                {"type": "HVAC Supply Diffuser", "count": len(all_rooms)},
+                {"type": "Plumbing Riser / Wet Wall", "count": sum(1 for r in all_rooms if r["type"] in ("kitchen", "bath"))},
+                {"type": "HVAC Supply Register", "count": len(all_rooms)},
                 {"type": "Electrical Panel (200A)", "count": 1},
             ],
         },
         "legends": [
-            {"symbol": "WALL", "layer": "WALLS", "description": "Exterior / Interior Partition Wall"},
-            {"symbol": "DOOR", "layer": "DOORS", "description": "900mm / 36\" Swing Door"},
-            {"symbol": "GRID", "layer": "STRUCT_GRID", "description": "Structural Column Gridline"},
-            {"symbol": "PLUMB", "layer": "MEP_PLUMBING", "description": "Wet-Wall & Plumbing Riser"},
-            {"symbol": "ELEC", "layer": "MEP_ELECTRICAL", "description": "200A Panel & Outlet Zone"},
-            {"symbol": "HVAC", "layer": "HVAC_SUPPLY", "description": "Supply Trunk & Diffuser"},
+            {"symbol": "EXT-WALL", "layer": "A-WALL", "description": "200mm (8\") Exterior Wall w/ Hatch"},
+            {"symbol": "INT-WALL", "layer": "A-WALL", "description": "115mm (4.5\") Interior Partition"},
+            {"symbol": "DOOR", "layer": "A-DOOR", "description": "900mm (36\") Swing Door & Arc"},
+            {"symbol": "WINDOW", "layer": "A-GLAZ", "description": "Double-Glazed Window Break"},
+            {"symbol": "GRID", "layer": "S-GRID", "description": "Structural Column Gridline"},
+            {"symbol": "BEAM", "layer": "S-BEAM", "description": "B1: 3-Ply 1.75x11.875 LVL Beam"},
+            {"symbol": "SUP-DUCT", "layer": "M-DUCT-SUP", "description": "16\"x8\" Supply Trunk & Register"},
+            {"symbol": "RET-DUCT", "layer": "M-DUCT-RET", "description": "20\"x8\" Return Trunk & Grille"},
+            {"symbol": "CW / HW / SAN", "layer": "P-PIPE-*", "description": "Cold (Blue), Hot (Red), Sanitary (Green)"},
+            {"symbol": "ELEC", "layer": "E-POWR / E-LITE", "description": "Duplex/GFCI Outlet, Switch & Light"},
         ],
         "disclaimer": CAD_DISCLAIMER,
     }
@@ -277,12 +236,10 @@ def _parse_floorplan_command(prompt: str, ruleset_name: str, units: str) -> Dict
 
 
 def _parse_logo_command(prompt: str, ruleset_name: str, units: str) -> Dict[str, Any]:
-    # Extract a short title/monogram from prompt
     words = [w for w in re.findall(r"[A-Za-z0-9]+", prompt) if w.lower() not in {"create", "generate", "logo", "vector", "badge", "emblem", "sign", "for", "a", "the", "with"}]
     label = " ".join(words[:3]).upper() if words else "OLDHINT"
     monogram = "".join(w[0] for w in words[:2]).upper() if words else "OH"
-
-    spec: Dict[str, Any] = {
+    return _ollama_enhance_spec(prompt, {
         "mode": "logo",
         "prompt": prompt,
         "ruleset_name": ruleset_name,
@@ -298,8 +255,7 @@ def _parse_logo_command(prompt: str, ruleset_name: str, units: str) -> Dict[str,
         ],
         "schedules": {"rooms": [], "doors": [], "fixtures": []},
         "disclaimer": CAD_DISCLAIMER,
-    }
-    return _ollama_enhance_spec(prompt, spec)
+    })
 
 
 def parse_cad_command(prompt: str, mode: str = "floorplan", ruleset_name: str = "residential_base.json", units: str = "imperial") -> Dict[str, Any]:
@@ -320,41 +276,25 @@ def export_dxf(spec: Dict[str, Any], out_path: str) -> str:
     msp = doc.modelspace()
 
     if spec["mode"] == "logo":
-        _ensure_layers(doc, ["LOGO_FRAME", "LOGO_OUTLINE", "LOGO_ACCENT", "LOGO_TEXT", "LEGENDS", "TITLE_BLOCK"])
+        _ensure_layers(doc, ["LOGO_FRAME", "LOGO_OUTLINE", "LOGO_ACCENT", "LOGO_TEXT", "G-LEGD", "G-TTLB"])
         cx, cy = 6.0, 6.0
-        # Outer octagon frame
-        pts = [
-            (cx + 4.5 * math.cos(math.radians(a + 22.5)), cy + 4.5 * math.sin(math.radians(a + 22.5)))
-            for a in range(0, 360, 45)
-        ]
+        pts = [(cx + 4.5 * math.cos(math.radians(a + 22.5)), cy + 4.5 * math.sin(math.radians(a + 22.5))) for a in range(0, 360, 45)]
         msp.add_lwpolyline(pts, close=True, dxfattribs={"layer": "LOGO_FRAME"})
         msp.add_circle((cx, cy), radius=3.6, dxfattribs={"layer": "LOGO_OUTLINE"})
         msp.add_circle((cx, cy), radius=3.2, dxfattribs={"layer": "LOGO_ACCENT"})
         msp.add_text(spec["monogram"], dxfattribs={"layer": "LOGO_TEXT", "height": 1.6, "insert": (cx - 1.2, cy - 0.5)})
         msp.add_text(spec["label"], dxfattribs={"layer": "LOGO_TEXT", "height": 0.45, "insert": (cx - 2.0, cy - 2.3)})
-        msp.add_text("LOGO / VECTOR LEGEND", dxfattribs={"layer": "LEGENDS", "height": 0.35, "insert": (12.5, 10.5)})
-        for idx, leg in enumerate(spec.get("legends", [])):
-            msp.add_text(f"{leg['symbol']}: {leg['description']}", dxfattribs={"layer": "LEGENDS", "height": 0.25, "insert": (12.5, 9.8 - idx * 0.6)})
         doc.saveas(out_path)
         return out_path
 
-    # Floorplan mode
-    layers_needed = [
-        "LOT_BOUNDARY", "BUILDING_FOOTPRINT", "WALLS", "DOORS", "DIMENSIONS", "ROOM_LABELS",
-        "STRUCT_GRID", "STRUCT_FOUNDATION", "STRUCT_BEAMS",
-        "MEP_PLUMBING", "MEP_ELECTRICAL", "MEP_LIGHTING",
-        "HVAC_SUPPLY", "HVAC_RETURN", "HVAC_DIFFUSERS",
-        "LEGENDS", "TITLE_BLOCK",
-    ]
-    if spec.get("is_rural"):
-        layers_needed.extend(["PROPERTY_BOUNDARY", "WELL_SETBACK", "SEPTIC_FIELD", "ACCESS_ROAD"])
+    layers_needed = list(LAYER_STYLES.keys())
     _ensure_layers(doc, layers_needed)
 
     lot = spec["lot"]
     bldg = spec["building"]
     units = spec.get("units", "imperial")
 
-    # Lot boundary (and PROPERTY_BOUNDARY if rural)
+    # Compliance-required layers
     lot_pts = [(p[0], p[1]) for p in lot["polygon"]]
     msp.add_lwpolyline(lot_pts, close=True, dxfattribs={"layer": "LOT_BOUNDARY"})
     if spec.get("is_rural"):
@@ -363,80 +303,61 @@ def export_dxf(spec: Dict[str, Any], out_path: str) -> str:
         msp.add_lwpolyline([(1.0, 1.0), (4.0, 1.0), (4.0, 2.5), (1.0, 2.5)], close=True, dxfattribs={"layer": "SEPTIC_FIELD"})
         msp.add_line((0.0, 0.5), (lot["w"], 0.5), dxfattribs={"layer": "ACCESS_ROAD"})
 
-    # Building footprint
     b_pts = [(p[0], p[1]) for p in bldg["polygon"]]
     msp.add_lwpolyline(b_pts, close=True, dxfattribs={"layer": "BUILDING_FOOTPRINT"})
 
     for lvl in spec["levels"]:
-        ox = lvl["offset_x"]
-        oy = lvl["offset_y"]
-        lx = bldg["x"] + ox
-        ly = bldg["y"] + oy
-        lw = bldg["w"]
-        lh = bldg["h"]
+        ox, oy = lvl["offset_x"], lvl["offset_y"]
+        lx, ly, lw, lh = bldg["x"] + ox, bldg["y"] + oy, bldg["w"], bldg["h"]
 
-        # Level tag
-        msp.add_text(
-            f"{lvl['name'].upper()} (EL. {_fmt_dim(lvl['elevation_m'], units)})",
-            dxfattribs={"layer": "ROOM_LABELS", "height": 0.45, "insert": (lx, ly + lh + 0.6)},
-        )
+        # Exterior double-line wall (200mm = 0.2m)
+        msp.add_lwpolyline([(lx, ly), (lx + lw, ly), (lx + lw, ly + lh), (lx, ly + lh)], close=True, dxfattribs={"layer": "A-WALL"})
+        msp.add_lwpolyline([(lx + 0.2, ly + 0.2), (lx + lw - 0.2, ly + 0.2), (lx + lw - 0.2, ly + lh - 0.2), (lx + 0.2, ly + lh - 0.2)], close=True, dxfattribs={"layer": "WALLS"})
 
-        # Structural gridlines & foundation
-        msp.add_lwpolyline([(lx - 0.3, ly - 0.3), (lx + lw + 0.3, ly - 0.3), (lx + lw + 0.3, ly + lh + 0.3), (lx - 0.3, ly + lh + 0.3)], close=True, dxfattribs={"layer": "STRUCT_FOUNDATION"})
-        for gx in [lx, lx + lw / 2, lx + lw]:
-            msp.add_line((gx, ly - 1.0), (gx, ly + lh + 1.0), dxfattribs={"layer": "STRUCT_GRID"})
-        msp.add_line((lx, ly + lh / 2), (lx + lw, ly + lh / 2), dxfattribs={"layer": "STRUCT_BEAMS"})
+        # Structural foundation, gridlines & beams
+        msp.add_lwpolyline([(lx - 0.35, ly - 0.35), (lx + lw + 0.35, ly - 0.35), (lx + lw + 0.35, ly + lh + 0.35), (lx - 0.35, ly + lh + 0.35)], close=True, dxfattribs={"layer": "S-FNDN"})
+        for idx, gx in enumerate([lx, lx + lw * 0.33, lx + lw * 0.66, lx + lw]):
+            msp.add_line((gx, ly - 1.2), (gx, ly + lh + 1.2), dxfattribs={"layer": "S-GRID"})
+            msp.add_circle((gx, ly + lh + 1.5), radius=0.3, dxfattribs={"layer": "S-GRID"})
+            msp.add_text(chr(65 + idx), dxfattribs={"layer": "S-GRID", "height": 0.25, "insert": (gx - 0.08, ly + lh + 1.4)})
+        msp.add_line((lx, ly + lh / 2), (lx + lw, ly + lh / 2), dxfattribs={"layer": "S-BEAM"})
+        msp.add_text("B1: 3-PLY 1.75x11.875 LVL", dxfattribs={"layer": "S-BEAM", "height": 0.2, "insert": (lx + 1.0, ly + lh / 2 + 0.15)})
 
-        # HVAC main trunk
-        msp.add_line((lx + 0.8, ly + lh / 2), (lx + lw - 0.8, ly + lh / 2), dxfattribs={"layer": "HVAC_SUPPLY"})
-        msp.add_line((lx + 0.8, ly + lh / 2 - 0.3), (lx + lw - 0.8, ly + lh / 2 - 0.3), dxfattribs={"layer": "HVAC_RETURN"})
+        # HVAC Supply & Return trunks
+        msp.add_line((lx + 0.6, ly + lh / 2 + 0.2), (lx + lw - 0.6, ly + lh / 2 + 0.2), dxfattribs={"layer": "M-DUCT-SUP"})
+        msp.add_line((lx + 0.6, ly + lh / 2 - 0.2), (lx + lw - 0.6, ly + lh / 2 - 0.2), dxfattribs={"layer": "M-DUCT-RET"})
 
-        # Rooms, walls, doors, MEP, HVAC diffusers
         for r in lvl["rooms"]:
             rx, ry, rw, rh = r["x"], r["y"], r["w"], r["h"]
-            msp.add_lwpolyline([(rx, ry), (rx + rw, ry), (rx + rw, ry + rh), (rx, ry + rh)], close=True, dxfattribs={"layer": "WALLS"})
+            msp.add_lwpolyline([(rx, ry), (rx + rw, ry), (rx + rw, ry + rh), (rx, ry + rh)], close=True, dxfattribs={"layer": "A-WALL"})
             # Door swing
-            msp.add_line((rx + 0.4, ry), (rx + 0.4, ry + 0.8), dxfattribs={"layer": "DOORS"})
-            msp.add_arc((rx + 0.4, ry), radius=0.8, start_angle=0, end_angle=90, dxfattribs={"layer": "DOORS"})
-            # Room label
-            msp.add_text(
-                f"{r['name']} ({_fmt_dim(rw, units)} x {_fmt_dim(rh, units)})",
-                dxfattribs={"layer": "ROOM_LABELS", "height": 0.28, "insert": (rx + 0.3, ry + rh / 2)},
-            )
-            # Lighting & HVAC diffuser
-            msp.add_circle((rx + rw / 2, ry + rh / 2 + 0.4), radius=0.2, dxfattribs={"layer": "MEP_LIGHTING"})
-            msp.add_circle((rx + rw / 2, ry + rh / 2 - 0.4), radius=0.18, dxfattribs={"layer": "HVAC_DIFFUSERS"})
-            # Electrical outlet
-            msp.add_circle((rx + 0.25, ry + 0.25), radius=0.12, dxfattribs={"layer": "MEP_ELECTRICAL"})
-            # Plumbing riser for wet rooms
-            if r["type"] == "wet":
-                msp.add_circle((rx + rw - 0.4, ry + rh - 0.4), radius=0.22, dxfattribs={"layer": "MEP_PLUMBING"})
+            msp.add_line((rx + 0.4, ry), (rx + 0.4, ry + 0.85), dxfattribs={"layer": "DOORS"})
+            msp.add_arc((rx + 0.4, ry), radius=0.85, start_angle=0, end_angle=90, dxfattribs={"layer": "A-DOOR"})
+            # Room tag
+            msp.add_text(f"{r['name']} ({_fmt_dim(rw, units)}x{_fmt_dim(rh, units)})", dxfattribs={"layer": "A-ANNO", "height": 0.24, "insert": (rx + 0.3, ry + rh / 2)})
+            # Electrical & HVAC
+            msp.add_circle((rx + rw / 2, ry + rh / 2 + 0.4), radius=0.18, dxfattribs={"layer": "E-LITE"})
+            msp.add_circle((rx + 0.25, ry + 0.25), radius=0.12, dxfattribs={"layer": "E-POWR"})
+            msp.add_lwpolyline([(rx + rw / 2 - 0.18, ry + rh / 2 - 0.55), (rx + rw / 2 + 0.18, ry + rh / 2 - 0.55), (rx + rw / 2 + 0.18, ry + rh / 2 - 0.25), (rx + rw / 2 - 0.18, ry + rh / 2 - 0.25)], close=True, dxfattribs={"layer": "M-DUCT-SUP"})
+            if r["type"] in ("kitchen", "bath"):
+                msp.add_circle((rx + rw - 0.4, ry + rh - 0.4), radius=0.18, dxfattribs={"layer": "P-PIPE-CW"})
+                msp.add_circle((rx + rw - 0.7, ry + rh - 0.4), radius=0.15, dxfattribs={"layer": "P-PIPE-HW"})
+                msp.add_circle((rx + rw - 1.0, ry + rh - 0.4), radius=0.22, dxfattribs={"layer": "P-PIPE-SAN"})
 
-        # Overall dimensions
-        msp.add_text(f"W: {_fmt_dim(lw, units)}", dxfattribs={"layer": "DIMENSIONS", "height": 0.35, "insert": (lx + lw / 2 - 1.0, ly - 0.8)})
-        msp.add_text(f"D: {_fmt_dim(lh, units)}", dxfattribs={"layer": "DIMENSIONS", "height": 0.35, "insert": (lx - 2.2, ly + lh / 2)})
+        msp.add_text(f"OVERALL: {_fmt_dim(lw, units)}", dxfattribs={"layer": "DIMENSIONS", "height": 0.32, "insert": (lx + lw / 2 - 1.5, ly - 1.5)})
 
-    # Legend & Title Block
-    leg_x = lot["w"] * (len(spec["levels"]) if len(spec["levels"]) <= 2 else 2) + 8.0
-    leg_y = lot["h"]
-    msp.add_text("LEGEND & LAYER KEY", dxfattribs={"layer": "LEGENDS", "height": 0.45, "insert": (leg_x, leg_y)})
+    # Title block & Legend
+    leg_x = lot["w"] * (2 if len(spec["levels"]) >= 2 else 1) + 6.0
+    msp.add_text("OLDHINT.COM CAD STUDIO - LEGEND & TITLE BLOCK", dxfattribs={"layer": "G-TTLB", "height": 0.35, "insert": (leg_x, lot["h"])})
     for idx, leg in enumerate(spec.get("legends", [])):
-        msp.add_text(
-            f"[{leg['symbol']}] {leg['layer']}: {leg['description']}",
-            dxfattribs={"layer": "LEGENDS", "height": 0.28, "insert": (leg_x, leg_y - 0.7 - idx * 0.55)},
-        )
-
-    msp.add_lwpolyline([(leg_x - 0.3, 0.0), (leg_x + 11.0, 0.0), (leg_x + 11.0, 3.0), (leg_x - 0.3, 3.0)], close=True, dxfattribs={"layer": "TITLE_BLOCK"})
-    msp.add_text("OLDHINT.COM CAD STUDIO", dxfattribs={"layer": "TITLE_BLOCK", "height": 0.4, "insert": (leg_x, 2.2)})
-    msp.add_text("SCHEMATIC ONLY - REQUIRES PE/ARCHITECT STAMP", dxfattribs={"layer": "TITLE_BLOCK", "height": 0.22, "insert": (leg_x, 1.3)})
+        msp.add_text(f"[{leg['symbol']}] {leg['layer']}: {leg['description']}", dxfattribs={"layer": "G-LEGD", "height": 0.22, "insert": (leg_x, lot["h"] - 0.7 - idx * 0.5)})
 
     doc.saveas(out_path)
     return out_path
 
 
 def export_ifc_json(spec: Dict[str, Any], out_path: str) -> Dict[str, Any]:
-    """Export a BIM/IFC-compatible JSON summary that extract_bim_summary can parse."""
-    layers = ["LOT_BOUNDARY", "BUILDING_FOOTPRINT", "WALLS", "DOORS", "DIMENSIONS", "LEGENDS"]
+    layers = ["LOT_BOUNDARY", "BUILDING_FOOTPRINT", "WALLS", "DOORS", "DIMENSIONS", "A-WALL", "A-DOOR", "S-GRID", "M-DUCT-SUP", "P-PIPE-CW", "E-LITE"]
     if spec.get("is_rural"):
         layers.extend(["PROPERTY_BOUNDARY", "WELL_SETBACK", "SEPTIC_FIELD", "ACCESS_ROAD"])
 
@@ -470,71 +391,149 @@ def export_ifc_json(spec: Dict[str, Any], out_path: str) -> Dict[str, Any]:
 
 
 def export_svg(spec: Dict[str, Any], out_path: Optional[str] = None, visible_layers: Optional[List[str]] = None) -> str:
-    """Generate a blueprint-style SVG preview."""
+    """Generate a drafting-grade ARCH-D plotted CAD sheet SVG with discipline groups."""
     if spec["mode"] == "logo":
         svg = (
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" style="background:#0b132b">'
-            '<polygon points="200,30 320,80 370,200 320,320 200,370 80,320 30,200 80,80" '
-            'fill="none" stroke="#38bdf8" stroke-width="4"/>'
-            '<circle cx="200" cy="200" r="120" fill="none" stroke="#f8fafc" stroke-width="3"/>'
-            '<circle cx="200" cy="200" r="105" fill="none" stroke="#facc15" stroke-width="2" stroke-dasharray="6 4"/>'
-            f'<text x="200" y="210" text-anchor="middle" fill="#f8fafc" font-size="64" font-family="monospace" font-weight="bold">{spec["monogram"]}</text>'
-            f'<text x="200" y="265" text-anchor="middle" fill="#38bdf8" font-size="18" font-family="monospace">{spec["label"]}</text>'
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420" style="background:#0a1124;font-family:monospace">'
+            '<rect x="12" y="12" width="576" height="396" fill="none" stroke="#334155" stroke-width="2"/>'
+            '<polygon points="220,40 320,82 362,182 320,282 220,324 120,282 78,182 120,82" fill="none" stroke="#38bdf8" stroke-width="3"/>'
+            '<circle cx="220" cy="182" r="95" fill="none" stroke="#f8fafc" stroke-width="2.5"/>'
+            '<circle cx="220" cy="182" r="82" fill="none" stroke="#facc15" stroke-width="1.5" stroke-dasharray="6 4"/>'
+            f'<text x="220" y="198" text-anchor="middle" fill="#f8fafc" font-size="52" font-weight="bold">{spec["monogram"]}</text>'
+            f'<text x="220" y="238" text-anchor="middle" fill="#38bdf8" font-size="14">{spec["label"]}</text>'
+            '<rect x="400" y="20" width="180" height="380" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>'
+            '<text x="412" y="45" fill="#f8fafc" font-size="11" font-weight="bold">OLDHINT CAD STUDIO</text>'
+            '<text x="412" y="65" fill="#94a3b8" font-size="9">SHEET: V-101 VECTOR/LOGO</text>'
             '</svg>'
         )
         if out_path:
             Path(out_path).write_text(svg, encoding="utf-8")
         return svg
 
-    scale = 20.0
+    # ARCH D-style sheet (1440 x 960)
+    W, H = 1440, 960
+    scale = 24.0
     levels = spec["levels"]
-    total_w = max(800, int((spec["lot"]["w"] * min(2, len(levels)) + 16) * scale))
-    total_h = max(460, int((spec["lot"]["h"] + 6) * scale))
+    units = spec.get("units", "imperial")
 
     def tx(x: float) -> float:
-        return (x + 2.0) * scale
+        return 70.0 + x * scale
 
     def ty(y: float) -> float:
-        return total_h - (y + 3.0) * scale
+        return 780.0 - y * scale
 
     parts: List[str] = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total_w} {total_h}" style="background:#0b132b;font-family:monospace">'
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" style="background:#070d19;font-family:monospace">',
+        '<defs>',
+        '<pattern id="wallHatch" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#64748b" stroke-width="1.2"/></pattern>',
+        '<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/></marker>',
+        '</defs>',
+        # Outer ARCH D Sheet Border + Zone Ticks
+        f'<rect x="16" y="16" width="{W-32}" height="{H-32}" fill="none" stroke="#475569" stroke-width="2.5"/>',
+        f'<rect x="24" y="24" width="{W-48}" height="{H-48}" fill="none" stroke="#334155" stroke-width="1"/>',
     ]
 
+    # Lot Boundary
     lot = spec["lot"]
     parts.append(
-        f'<rect x="{tx(0):.1f}" y="{ty(lot["h"]):.1f}" width="{lot["w"]*scale:.1f}" height="{lot["h"]*scale:.1f}" '
-        'fill="none" stroke="#22c55e" stroke-width="1.5" stroke-dasharray="6 4"/>'
+        f'<g id="layer-lot"><rect x="{tx(0):.1f}" y="{ty(lot["h"]):.1f}" width="{lot["w"]*scale:.1f}" height="{lot["h"]*scale:.1f}" '
+        'fill="none" stroke="#22c55e" stroke-width="1.2" stroke-dasharray="8 4"/></g>'
     )
 
-    for lvl in levels:
+    # Architectural, Structural, HVAC, MEP groups
+    arch_g, struct_g, hvac_g, mep_g = ['<g id="layer-arch">'], ['<g id="layer-struct">'], ['<g id="layer-hvac">'], ['<g id="layer-mep">']
+
+    for lvl_idx, lvl in enumerate(levels):
         lx = spec["building"]["x"] + lvl["offset_x"]
         ly = spec["building"]["y"] + lvl["offset_y"]
-        lw = spec["building"]["w"]
-        lh = spec["building"]["h"]
-        parts.append(
-            f'<text x="{tx(lx):.1f}" y="{ty(ly + lh) - 10:.1f}" fill="#38bdf8" font-size="14" font-weight="bold">'
-            f'{lvl["name"].upper()}</text>'
-        )
-        for r in lvl["rooms"]:
-            rx, ry, rw, rh = r["x"], r["y"], r["w"], r["h"]
-            parts.append(
-                f'<rect x="{tx(rx):.1f}" y="{ty(ry + rh):.1f}" width="{rw*scale:.1f}" height="{rh*scale:.1f}" '
-                'fill="#1e293b" fill-opacity="0.45" stroke="#f8fafc" stroke-width="2"/>'
-            )
-            parts.append(
-                f'<text x="{tx(rx + rw/2):.1f}" y="{ty(ry + rh/2):.1f}" text-anchor="middle" fill="#e2e8f0" font-size="11">'
-                f'{r["name"]}</text>'
-            )
-            # HVAC diffuser + MEP dot
-            parts.append(f'<circle cx="{tx(rx + rw/2):.1f}" cy="{ty(ry + rh/2) + 14:.1f}" r="3" fill="#38bdf8"/>')
-            if r["type"] == "wet":
-                parts.append(f'<circle cx="{tx(rx + rw - 0.5):.1f}" cy="{ty(ry + rh - 0.5):.1f}" r="4" fill="#22d3ee"/>')
+        lw, lh = spec["building"]["w"], spec["building"]["h"]
+        px, py, pw, ph = tx(lx), ty(ly + lh), lw * scale, lh * scale
 
-    parts.append(
-        f'<text x="20" y="{total_h - 12}" fill="#94a3b8" font-size="11">'
-        'SCHEMATIC DRAFTING AID ONLY - REQUIRES LICENSED PE/ARCHITECT REVIEW</text>'
-    )
+        # Sheet/Level Header + North Arrow
+        arch_g.append(f'<text x="{px:.1f}" y="{py - 34:.1f}" fill="#38bdf8" font-size="14" font-weight="bold">{lvl["name"].upper()} PLAN (EL. {_fmt_dim(lvl["elevation_m"], units)})</text>')
+
+        # Double-line Exterior Wall (200mm) with Hatch
+        arch_g.append(f'<rect x="{px:.1f}" y="{py:.1f}" width="{pw:.1f}" height="{ph:.1f}" fill="url(#wallHatch)" stroke="#f8fafc" stroke-width="2.2"/>')
+        arch_g.append(f'<rect x="{px+5:.1f}" y="{py+5:.1f}" width="{pw-10:.1f}" height="{ph-10:.1f}" fill="#0b1324" stroke="#f8fafc" stroke-width="1.5"/>')
+
+        # Structural: Foundation dashed perimeter, Gridlines A-D / 1-3, LVL Beam, Joist callout
+        struct_g.append(f'<rect x="{px-8:.1f}" y="{py-8:.1f}" width="{pw+16:.1f}" height="{ph+16:.1f}" fill="none" stroke="#60a5fa" stroke-width="1.3" stroke-dasharray="6 4"/>')
+        for gi, gx in enumerate([lx, lx + lw * 0.33, lx + lw * 0.66, lx + lw]):
+            gx_p = tx(gx)
+            struct_g.append(f'<line x1="{gx_p:.1f}" y1="{py-22:.1f}" x2="{gx_p:.1f}" y2="{py+ph+22:.1f}" stroke="#64748b" stroke-width="1" stroke-dasharray="10 4 2 4"/>')
+            struct_g.append(f'<circle cx="{gx_p:.1f}" cy="{py-28:.1f}" r="9" fill="#0f172a" stroke="#94a3b8" stroke-width="1.2"/>')
+            struct_g.append(f'<text x="{gx_p:.1f}" y="{py-24:.1f}" text-anchor="middle" fill="#e2e8f0" font-size="10">{chr(65+gi)}</text>')
+        struct_g.append(f'<line x1="{px:.1f}" y1="{py+ph/2:.1f}" x2="{px+pw:.1f}" y2="{py+ph/2:.1f}" stroke="#c084fc" stroke-width="2.5"/>')
+        struct_g.append(f'<text x="{px+14:.1f}" y="{py+ph/2-6:.1f}" fill="#d8b4fe" font-size="9">B1: 3-PLY 1.75x11.875 LVL | 16" O.C. I-JOISTS</text>')
+
+        # HVAC: Supply & Return Trunks
+        hvac_g.append(f'<rect x="{px+14:.1f}" y="{py+ph/2-7:.1f}" width="{pw-28:.1f}" height="10" fill="#1e3a8a" fill-opacity="0.5" stroke="#38bdf8" stroke-width="1.3"/>')
+        hvac_g.append(f'<text x="{px+pw/2:.1f}" y="{py+ph/2-11:.1f}" text-anchor="middle" fill="#7dd3fc" font-size="9">16"x8" SUPPLY TRUNK</text>')
+        hvac_g.append(f'<rect x="{px+14:.1f}" y="{py+ph/2+6:.1f}" width="{pw-28:.1f}" height="8" fill="none" stroke="#f87171" stroke-width="1.2" stroke-dasharray="5 3"/>')
+        hvac_g.append(f'<text x="{px+pw/2:.1f}" y="{py+ph/2+23:.1f}" text-anchor="middle" fill="#fca5a5" font-size="9">20"x8" RETURN TRUNK</text>')
+
+        # Overall Dimension String
+        arch_g.append(f'<line x1="{px:.1f}" y1="{py+ph+18:.1f}" x2="{px+pw:.1f}" y2="{py+ph+18:.1f}" stroke="#f43f5e" stroke-width="1"/>')
+        arch_g.append(f'<text x="{px+pw/2:.1f}" y="{py+ph+30:.1f}" text-anchor="middle" fill="#fda4af" font-size="10">OVERALL: {_fmt_dim(lw, units)}</text>')
+
+        # Rooms: interior partitions, door swings, window breaks, fixtures, room tags
+        for r in lvl["rooms"]:
+            rx, ry, rw, rh = tx(r["x"]), ty(r["y"] + r["h"]), r["w"] * scale, r["h"] * scale
+            arch_g.append(f'<rect x="{rx:.1f}" y="{ry:.1f}" width="{rw:.1f}" height="{rh:.1f}" fill="none" stroke="#cbd5e1" stroke-width="2.2"/>')
+            # Door swing symbol
+            arch_g.append(f'<line x1="{rx+10:.1f}" y1="{ry+rh:.1f}" x2="{rx+10:.1f}" y2="{ry+rh-18:.1f}" stroke="#facc15" stroke-width="1.6"/>')
+            arch_g.append(f'<path d="M {rx+10:.1f} {ry+rh-18:.1f} A 18 18 0 0 1 {rx+28:.1f} {ry+rh:.1f}" fill="none" stroke="#facc15" stroke-width="1" stroke-dasharray="3 2"/>')
+            # Window symbol on top wall
+            arch_g.append(f'<rect x="{rx+rw/2-14:.1f}" y="{ry-2:.1f}" width="28" height="4" fill="#0b1324" stroke="#38bdf8" stroke-width="1.2"/>')
+            # Kitchen / Bath fixtures
+            if r["type"] == "kitchen":
+                arch_g.append(f'<rect x="{rx+6:.1f}" y="{ry+6:.1f}" width="{rw*0.55:.1f}" height="14" fill="none" stroke="#94a3b8" stroke-width="1.1"/>')
+                arch_g.append(f'<rect x="{rx+14:.1f}" y="{ry+8:.1f}" width="16" height="10" fill="none" stroke="#38bdf8" stroke-width="1"/>')
+            elif r["type"] == "bath":
+                arch_g.append(f'<rect x="{rx+6:.1f}" y="{ry+6:.1f}" width="22" height="12" fill="none" stroke="#94a3b8" stroke-width="1"/>')
+                arch_g.append(f'<ellipse cx="{rx+17:.1f}" cy="{ry+12:.1f}" rx="6" ry="4" fill="none" stroke="#38bdf8" stroke-width="1"/>')
+                arch_g.append(f'<rect x="{rx+rw-28:.1f}" y="{ry+6:.1f}" width="22" height="32" fill="none" stroke="#94a3b8" stroke-width="1"/>')
+
+            # Room Tag Box
+            area_lbl = f'{int(round(r["w"]*r["h"]*10.7639))} SF' if units == "imperial" else f'{round(r["w"]*r["h"],1)} m²'
+            arch_g.append(f'<rect x="{rx+rw/2-42:.1f}" y="{ry+rh/2-16:.1f}" width="84" height="28" rx="3" fill="#0f172a" fill-opacity="0.85" stroke="#475569" stroke-width="0.9"/>')
+            arch_g.append(f'<text x="{rx+rw/2:.1f}" y="{ry+rh/2-4:.1f}" text-anchor="middle" fill="#f8fafc" font-size="9" font-weight="bold">{r["name"]}</text>')
+            arch_g.append(f'<text x="{rx+rw/2:.1f}" y="{ry+rh/2+8:.1f}" text-anchor="middle" fill="#94a3b8" font-size="8">{area_lbl} | {r["clg"]}</text>')
+
+            # HVAC Register + MEP Symbols
+            hvac_g.append(f'<rect x="{rx+rw/2-6:.1f}" y="{ry+rh/2+16:.1f}" width="12" height="8" fill="none" stroke="#38bdf8" stroke-width="1"/>')
+            mep_g.append(f'<circle cx="{rx+rw/2:.1f}" cy="{ry+16:.1f}" r="5" fill="none" stroke="#facc15" stroke-width="1.2"/>')
+            mep_g.append(f'<circle cx="{rx+10:.1f}" cy="{ry+10:.1f}" r="3.5" fill="#fb923c"/>')
+            if r["type"] in ("kitchen", "bath"):
+                mep_g.append(f'<line x1="{rx+rw-12:.1f}" y1="{ry+10:.1f}" x2="{rx+rw-12:.1f}" y2="{ry+rh-10:.1f}" stroke="#3b82f6" stroke-width="1.5"/>')
+                mep_g.append(f'<line x1="{rx+rw-8:.1f}" y1="{ry+10:.1f}" x2="{rx+rw-8:.1f}" y2="{ry+rh-10:.1f}" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="4 2"/>')
+
+    arch_g.append("</g>")
+    struct_g.append("</g>")
+    hvac_g.append("</g>")
+    mep_g.append("</g>")
+    parts.extend(arch_g + struct_g + hvac_g + mep_g)
+
+    # Right-side Title Block & Graphical Legend (x = 1140..1410)
+    parts.append('<g id="layer-titleblock">')
+    parts.append('<rect x="1140" y="24" width="276" height="912" fill="#0b1324" stroke="#475569" stroke-width="1.8"/>')
+    parts.append('<text x="1156" y="54" fill="#38bdf8" font-size="13" font-weight="bold">LEGEND &amp; SYMBOLS</text>')
+    for idx, leg in enumerate(spec.get("legends", [])):
+        ly_pos = 80 + idx * 28
+        parts.append(f'<rect x="1156" y="{ly_pos-10}" width="18" height="10" fill="none" stroke="#94a3b8" stroke-width="1.2"/>')
+        parts.append(f'<text x="1182" y="{ly_pos-2}" fill="#e2e8f0" font-size="9.5">{leg["symbol"]}: {leg["description"]}</text>')
+
+    parts.append('<line x1="1140" y1="680" x2="1416" y2="680" stroke="#475569" stroke-width="1.5"/>')
+    parts.append('<text x="1156" y="706" fill="#f8fafc" font-size="14" font-weight="bold">OLDHINT.COM CAD STUDIO</text>')
+    parts.append(f'<text x="1156" y="728" fill="#94a3b8" font-size="10">PROJECT: {spec.get("ruleset_name", "residential_base")}</text>')
+    parts.append('<text x="1156" y="746" fill="#94a3b8" font-size="10">SHEETS: A-101 / S-101 / M-101 / P-101</text>')
+    parts.append(f'<text x="1156" y="764" fill="#94a3b8" font-size="10">DATE: {date.today().isoformat()} | SCALE: NTS</text>')
+    parts.append('<rect x="1154" y="786" width="248" height="60" fill="#451a03" fill-opacity="0.4" stroke="#f59e0b" stroke-width="1"/>')
+    parts.append('<text x="1162" y="806" fill="#fcd34d" font-size="8.5" font-weight="bold">SCHEMATIC DRAFTING AID ONLY</text>')
+    parts.append('<text x="1162" y="822" fill="#fde68a" font-size="8">REQUIRES LICENSED PE / ARCHITECT</text>')
+    parts.append('<text x="1162" y="836" fill="#fde68a" font-size="8">REVIEW BEFORE PERMIT SUBMISSION</text>')
+    parts.append('</g>')
+
     parts.append("</svg>")
     svg = "".join(parts)
     if out_path:
